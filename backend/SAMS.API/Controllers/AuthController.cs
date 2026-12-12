@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SAMS.API.Extensions;
 using SAMS.Application.DTOs;
 using SAMS.Application.Interfaces;
 using SAMS.Core.DTOs;
@@ -35,16 +36,29 @@ public sealed class AuthController : ControllerBase
 
     [HttpGet("me")]
     [Authorize]
-    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
-    public IActionResult GetCurrentUser()
+    public async Task<ActionResult<ApiResponse<UserDto>>> GetCurrentUser(CancellationToken cancellationToken)
     {
-        return Ok(ApiResponse<object>.Ok(new
-        {
-            userId = _currentUserService.UserId,
-            email = _currentUserService.Email,
-            roles = _currentUserService.Roles
-        }, "Authenticated user context retrieved."));
+        var profile = await _authService.GetCurrentProfileAsync(
+            _currentUserService.GetRequiredUserId(),
+            cancellationToken);
+        return Ok(ApiResponse<UserDto>.Ok(profile, "Authenticated user profile retrieved."));
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<ApiResponse<object>>> ChangePassword(
+        [FromBody] ChangePasswordRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        await _authService.ChangePasswordAsync(
+            _currentUserService.GetRequiredUserId(),
+            request,
+            cancellationToken);
+        return Ok(ApiResponse<object>.Ok(new { changed = true }, "Password updated successfully."));
     }
 }
-

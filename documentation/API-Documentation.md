@@ -49,10 +49,20 @@ All ASP.NET Core endpoints return a consistent JSON envelope:
 - **GET** `/api/health`
 - Verifies that the ASP.NET Core API is running and checks MySQL database connectivity via Entity Framework Core (`SAMSDbContext.Database.CanConnectAsync`).
 
-### 3.2 Authentication & Roles (Member 1)
+### 3.2 Authentication, Users & Roles (Member 1)
 - **POST** `/api/auth/login` — Authenticates active users against `Users` and `UserRoles` via EF Core and returns a signed JWT Bearer token.
-- **GET** `/api/auth/me` — Protected endpoint returning current JWT claims (`[Authorize]`).
-- **GET** `/api/roles` — Protected endpoint (`AdminOnly`) listing system roles (`System Administrator`, `Department Head`, `Instructor`) from MySQL.
+- **GET** `/api/auth/me` — Protected endpoint returning current authenticated user's profile (`[Authorize]`).
+- **POST** `/api/auth/change-password` — Changes the authenticated user's password after verifying the current password (`[Authorize]`).
+- **GET** `/api/users` — Lists users (`AdminOnly` sees all; `Department Head` sees their own department).
+- **GET** `/api/users/{id}` — Gets a user by ID (`AdminOnly` or same-department `Department Head`).
+- **POST** `/api/users` — Creates a new user with hashed password (`AdminOnly`).
+- **PUT** `/api/users/{id}` — Updates user profile details (`AdminOnly`).
+- **PATCH** `/api/users/{id}/activate` — Activates a user account (`AdminOnly`).
+- **PATCH** `/api/users/{id}/deactivate` — Deactivates a user account (`AdminOnly`, protects self and last active System Administrator).
+- **GET** `/api/roles` — Lists predefined system roles (`AdminOnly`).
+- **GET** `/api/users/{id}/roles` — Lists roles assigned to a user (`AdminOnly` or same-department `Department Head`).
+- **POST** `/api/users/{id}/roles` — Assigns a predefined role to a user (`AdminOnly`).
+- **DELETE** `/api/users/{id}/roles/{roleId}` — Removes a role from a user (`AdminOnly`, protects self-removal and last active System Administrator).
 
 ### 3.3 Module Endpoint Prefixes (Reserved for Team Members)
 - **Academic Structure (Member 2):** `/api/colleges`, `/api/departments`, `/api/academic-years`, `/api/semesters`, `/api/batches`, `/api/sections`

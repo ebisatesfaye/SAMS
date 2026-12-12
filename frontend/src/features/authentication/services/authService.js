@@ -10,3 +10,7 @@ export async function fetchCurrentUser() {
   return response.data?.data;
 }
 
+export async function changePassword(payload) {
+  const response = await apiClient.post('/auth/change-password', payload);
+  return response.data;
+}

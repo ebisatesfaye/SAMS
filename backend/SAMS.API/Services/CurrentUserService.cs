@@ -23,6 +23,15 @@ public sealed class CurrentUserService : ICurrentUserService
 
     public string? Email => _httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.Email);
 
+    public int? DepartmentId
+    {
+        get
+        {
+            var raw = _httpContextAccessor.HttpContext?.User.FindFirstValue("departmentId");
+            return int.TryParse(raw, out var id) ? id : null;
+        }
+    }
+
     public IReadOnlyCollection<string> Roles =>
         _httpContextAccessor.HttpContext?.User.FindAll(ClaimTypes.Role)
             .Select(claim => claim.Value)
@@ -30,5 +39,7 @@ public sealed class CurrentUserService : ICurrentUserService
         ?? Array.Empty<string>();
 
     public bool IsAuthenticated => _httpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated ?? false;
-}
 
+    public bool IsInRole(string roleName) =>
+        Roles.Any(r => string.Equals(r, roleName, StringComparison.OrdinalIgnoreCase));
+}

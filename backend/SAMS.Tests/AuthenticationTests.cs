@@ -34,9 +34,10 @@ public sealed class AuthenticationTests
     [Fact]
     public void PasswordHasher_HashesAndVerifiesCorrectly()
     {
-        var hasher = new Pbkdf2PasswordHasher();
+        var hasher = new AspNetCorePasswordHasher();
         var hash = hasher.HashPassword("HaramayaSAMS#2026");
 
+        Assert.NotEqual("HaramayaSAMS#2026", hash);
         Assert.True(hasher.VerifyPassword("HaramayaSAMS#2026", hash));
         Assert.False(hasher.VerifyPassword("WrongPassword", hash));
     }
@@ -57,7 +58,7 @@ public sealed class AuthenticationTests
     public async Task AuthService_ReturnsJwtForValidActiveUser()
     {
         await using var dbContext = CreateInMemoryDbContext();
-        var hasher = new Pbkdf2PasswordHasher();
+        var hasher = new AspNetCorePasswordHasher();
 
         var user = new User
         {
@@ -85,10 +86,12 @@ public sealed class AuthenticationTests
             ExpirationMinutes = 60
         });
 
+        var dateTimeProvider = new FixedDateTimeProvider();
         var authService = new AuthService(
             new UserRepository(dbContext),
             hasher,
-            new JwtTokenService(jwtOptions, new FixedDateTimeProvider()));
+            new JwtTokenService(jwtOptions, dateTimeProvider),
+            dateTimeProvider);
 
         var response = await authService.LoginAsync(new LoginRequestDto
         {
@@ -102,10 +105,10 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
-    public async Task AuthService_Throws401WhenUserIsInactive()
+    public async Task AuthService_ReturnsGenericErrorForInvalidCredentialsAndInactiveAccount()
     {
         await using var dbContext = CreateInMemoryDbContext();
-        var hasher = new Pbkdf2PasswordHasher();
+        var hasher = new AspNetCorePasswordHasher();
 
         dbContext.Users.Add(new User
         {
@@ -117,6 +120,7 @@ public sealed class AuthenticationTests
         });
         await dbContext.SaveChangesAsync();
 
+        var dateTimeProvider = new FixedDateTimeProvider();
         var authService = new AuthService(
             new UserRepository(dbContext),
             hasher,
@@ -128,15 +132,25 @@ public sealed class AuthenticationTests
                     Audience = "SAMS.Frontend",
                     ExpirationMinutes = 60
                 }),
-                new FixedDateTimeProvider()));
+                dateTimeProvider),
+            dateTimeProvider);
 
-        var ex = await Assert.ThrowsAsync<AppException>(() =>
+        var inactiveEx = await Assert.ThrowsAsync<AppException>(() =>
             authService.LoginAsync(new LoginRequestDto
             {
                 Email = "inactive@haramaya.edu.et",
                 Password = "ValidPass123!"
             }));
 
-        Assert.Equal(401, ex.StatusCode);
+        var unknownEx = await Assert.ThrowsAsync<AppException>(() =>
+            authService.LoginAsync(new LoginRequestDto
+            {
+                Email = "nobody@haramaya.edu.et",
+                Password = "ValidPass123!"
+            }));
+
+        Assert.Equal(401, inactiveEx.StatusCode);
+        Assert.Equal(401, unknownEx.StatusCode);
+        Assert.Equal(unknownEx.Message, inactiveEx.Message);
     }
 }

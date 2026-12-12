@@ -19,4 +19,27 @@ public static class AuthMappings
                 .Distinct()
                 .ToArray()
         };
+
+    public static UserDto ToDto(this User user) =>
+        new()
+        {
+            UserId = user.UserId,
+            FirstName = user.FirstName,
+            MiddleName = user.MiddleName,
+            LastName = user.LastName,
+            Email = user.Email,
+            PhoneNumber = user.PhoneNumber,
+            DepartmentId = user.DepartmentId,
+            IsActive = user.IsActive,
+            CreatedAt = user.CreatedAt,
+            UpdatedAt = user.UpdatedAt,
+            Roles = user.UserRoles
+                .OrderBy(ur => ur.RoleId)
+                .Select(ur => new RoleDto
+                {
+                    RoleId = ur.RoleId,
+                    RoleName = ur.Role.RoleName
+                })
+                .ToArray()
+        };
 }

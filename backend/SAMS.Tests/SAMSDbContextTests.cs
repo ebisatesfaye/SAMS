@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SAMS.Core.Entities;
 using SAMS.Core.Enums;
+using SAMS.Infrastructure.Authentication;
 using SAMS.Infrastructure.Persistence;
 using Xunit;
 
@@ -85,6 +86,44 @@ public sealed class SAMSDbContextTests
         Assert.Contains(SystemRole.SystemAdministrator, roleNames);
         Assert.Contains(SystemRole.DepartmentHead, roleNames);
         Assert.Contains(SystemRole.Instructor, roleNames);
+    }
+
+    [Fact]
+    public async Task SeedDevelopmentAdminIfConfiguredAsync_CreatesAdminIdempotently()
+    {
+        var options = new DbContextOptionsBuilder<SAMSDbContext>()
+            .UseInMemoryDatabase($"SAMS_DevAdminSeed_{Guid.NewGuid()}")
+            .Options;
+
+        await using var dbContext = new SAMSDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+        var hasher = new AspNetCorePasswordHasher();
+
+        var notConfigured = await DbSeeder.SeedDevelopmentAdminIfConfiguredAsync(dbContext, hasher, null, null);
+        Assert.False(notConfigured);
+
+        var firstRun = await DbSeeder.SeedDevelopmentAdminIfConfiguredAsync(
+            dbContext,
+            hasher,
+            "admin@haramaya.edu.et",
+            "DevAdmin#2026");
+        Assert.True(firstRun);
+
+        var secondRun = await DbSeeder.SeedDevelopmentAdminIfConfiguredAsync(
+            dbContext,
+            hasher,
+            "another@haramaya.edu.et",
+            "Another#2026");
+        Assert.False(secondRun);
+
+        var seededAdmin = await dbContext.Users
+            .Include(u => u.UserRoles)
+            .ThenInclude(ur => ur.Role)
+            .SingleAsync();
+
+        Assert.Equal("admin@haramaya.edu.et", seededAdmin.Email);
+        Assert.True(hasher.VerifyPassword("DevAdmin#2026", seededAdmin.PasswordHash));
+        Assert.Contains(seededAdmin.UserRoles, ur => ur.Role.RoleName == SystemRole.SystemAdministrator);
     }
 }
 
