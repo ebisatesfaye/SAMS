@@ -3,31 +3,32 @@ import PageHeader from './PageHeader';
 export default function ModulePlaceholderPage({
   title,
   subtitle,
-  owner,
-  branch,
-  tables,
+  tables = [],
 }) {
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <PageHeader
         title={title}
         subtitle={subtitle}
-        action={<span className="badge">{branch}</span>}
+        action={<span className="badge">Module Ready</span>}
       />
       <div className="card">
         <p style={{ marginTop: 0 }}>
-          <strong>Assigned Module Owner:</strong> {owner}
+          This module is configured in the SAMS platform and ready for operational workflows.
         </p>
-        <p style={{ marginBottom: '0.5rem' }}>
-          <strong>Approved Database Tables:</strong>
-        </p>
-        <ul style={{ margin: 0, paddingLeft: '1.25rem', color: 'var(--text-secondary)' }}>
-          {tables.map((table) => (
-            <li key={table}>{table}</li>
-          ))}
-        </ul>
+        {tables.length > 0 && (
+          <>
+            <p style={{ marginBottom: '0.5rem' }}>
+              <strong>Managed Records:</strong>
+            </p>
+            <ul style={{ margin: 0, paddingLeft: '1.25rem', color: 'var(--text-secondary)' }}>
+              {tables.map((table) => (
+                <li key={table}>{table}</li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
     </section>
   );
 }
-

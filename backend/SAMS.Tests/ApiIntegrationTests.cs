@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using SAMS.Core.DTOs;
 using Xunit;
@@ -12,7 +13,15 @@ public sealed class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Pr
 
     public ApiIntegrationTests(WebApplicationFactory<Program> factory)
     {
-        _factory = factory;
+        _factory = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting(
+                "ConnectionStrings:DefaultConnection",
+                "Server=localhost;Port=3306;Database=sams_test;User=test_user;Password=test_placeholder;");
+            builder.UseSetting(
+                "JwtSettings:SecretKey",
+                "TEST_ONLY_INTEGRATION_SIGNING_KEY_AT_LEAST_32_CHARS");
+        });
     }
 
     [Fact]

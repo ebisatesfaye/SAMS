@@ -36,7 +36,7 @@ public static class DependencyInjection
             }));
 
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
-        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddSingleton<IPasswordHasher, AspNetCorePasswordHasher>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
 
         services.AddScoped<IUserRepository, UserRepository>();
@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<IHealthService, HealthService>();
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserService, UserService>();
 
         return services;
     }

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SAMS.Application.Interfaces;
 using SAMS.Core.Entities;
 using SAMS.Core.Enums;
 
@@ -30,5 +31,69 @@ public static class DbSeeder
             await dbContext.SaveChangesAsync(cancellationToken);
         }
     }
-}
 
+    /// <summary>
+    /// Development-only bootstrapper that creates an initial System Administrator from
+    /// local User Secrets / environment variables when no active System Administrator exists yet.
+    /// </summary>
+    public static async Task<bool> SeedDevelopmentAdminIfConfiguredAsync(
+        SAMSDbContext dbContext,
+        IPasswordHasher passwordHasher,
+        string? email,
+        string? password,
+        string? firstName = null,
+        string? lastName = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            return false;
+        }
+
+        await SeedRolesAsync(dbContext, cancellationToken);
+
+        var hasActiveAdmin = await dbContext.UserRoles
+            .AnyAsync(
+                ur => ur.User.IsActive && ur.Role.RoleName == SystemRole.SystemAdministrator,
+                cancellationToken);
+
+        if (hasActiveAdmin)
+        {
+            return false;
+        }
+
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        if (await dbContext.Users.AnyAsync(u => u.Email == normalizedEmail, cancellationToken))
+        {
+            return false;
+        }
+
+        var adminRole = await dbContext.Roles
+            .FirstAsync(r => r.RoleName == SystemRole.SystemAdministrator, cancellationToken);
+
+        var now = DateTime.UtcNow;
+        var adminUser = new User
+        {
+            FirstName = string.IsNullOrWhiteSpace(firstName) ? "System" : firstName.Trim(),
+            LastName = string.IsNullOrWhiteSpace(lastName) ? "Administrator" : lastName.Trim(),
+            Email = normalizedEmail,
+            PasswordHash = passwordHasher.HashPassword(password),
+            DepartmentId = null,
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = null,
+            UserRoles =
+            [
+                new UserRole
+                {
+                    RoleId = adminRole.RoleId,
+                    AssignedAt = now
+                }
+            ]
+        };
+
+        await dbContext.Users.AddAsync(adminUser, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
