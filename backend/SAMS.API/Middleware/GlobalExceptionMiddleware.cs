@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using SAMS.Application.Exceptions;
 using SAMS.Core.DTOs;
 
@@ -31,14 +32,14 @@ public sealed class GlobalExceptionMiddleware
             _logger.LogWarning(ex, "Handled application exception ({StatusCode}): {Message}", ex.StatusCode, ex.Message);
             await WriteErrorResponseAsync(context, ex.StatusCode, ex.Message, ex.Errors);
         }
-        catch (HttpRequestException ex)
+        catch (DbUpdateException ex)
         {
-            _logger.LogError(ex, "Failed to reach internal Prisma data service.");
+            _logger.LogError(ex, "Database update error while processing request {Method} {Path}", context.Request.Method, context.Request.Path);
             await WriteErrorResponseAsync(
                 context,
-                StatusCodes.Status502BadGateway,
-                "Internal data service is currently unreachable.",
-                new[] { "Service communication failure." });
+                StatusCodes.Status409Conflict,
+                "Database constraint or persistence error occurred.",
+                new[] { "A database integrity rule prevented this operation." });
         }
         catch (Exception ex)
         {
@@ -69,4 +70,3 @@ public sealed class GlobalExceptionMiddleware
         await context.Response.WriteAsync(JsonSerializer.Serialize(payload, JsonOptions));
     }
 }
-

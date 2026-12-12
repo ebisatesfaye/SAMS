@@ -2,79 +2,65 @@
 
 ## 1. Architectural Overview
 
-The Student Attendance Management System (SAMS) implements a strict layered architecture separating presentation, business logic/security, data-access persistence, and relational storage:
+The Student Attendance Management System (SAMS) implements a Clean Architecture backend in ASP.NET Core with direct Entity Framework Core persistence to MySQL and a React SPA frontend:
 
 ```text
 ┌──────────────────────────────────────────────────────────────────┐
 │  1. React Frontend (Vite + React Router + Axios)                 │
-│     Public SPA — No direct database or Prisma access             │
+│     Public SPA — Communicates exclusively with ASP.NET Core API  │
 └───────────────────────────────┬──────────────────────────────────┘
                                 │ HTTP/HTTPS + JSON + JWT Bearer
                                 ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│  2. ASP.NET Core Web API (Public Backend & Orchestrator)         │
+│  2. ASP.NET Core Web API                                         │
 │     • SAMS.API (Controllers, Middleware, Swagger, JWT, CORS)     │
-│     • SAMS.Application (Services, DTOs, Validators, Mappings)    │
-│     • SAMS.Core (Domain Entities, Enums, Interfaces)             │
-│     • SAMS.Infrastructure (Typed HttpClient, Auth Providers)     │
+│     • SAMS.Application (Services, DTOs, Validators, Interfaces)  │
+│     • SAMS.Core (19 Domain Entities, Enums, Core DTOs)           │
+│     • SAMS.Infrastructure (SAMSDbContext, EF Configs,            │
+│       Repositories, Migrations, JWT & PBKDF2 Auth)               │
 └───────────────────────────────┬──────────────────────────────────┘
-                                │ Internal HTTP + X-Service-Key
+                                │ Entity Framework Core (Pomelo MySQL)
                                 ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│  3. Internal Prisma Data-Access Service (Node.js + TS + Express) │
-│     • Service-to-service auth middleware (constant-time check)   │
-│     • Domain-scoped internal endpoints + Zod validation          │
-│     • Prisma Client + Transaction support                        │
-└───────────────────────────────┬──────────────────────────────────┘
-                                │ MySQL Protocol
-                                ▼
-┌──────────────────────────────────────────────────────────────────┐
-│  4. MySQL Server 8.0+ (19 Approved Tables + SQL Constraints)     │
+│  3. MySQL Server 8.0.16+ (19 Approved Tables + SQL Constraints)  │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Component Responsibilities
+## 2. Layer Responsibilities
 
 ### 2.1 React Frontend (`frontend/`)
-- Renders the responsive user interface and manages client-side navigation via React Router.
-- Uses a single centralized Axios client (`src/services/apiClient.js`) configured via `VITE_API_BASE_URL`.
-- Attaches JWT access tokens to outgoing requests to ASP.NET Core and handles `401` responses consistently.
-- **Never** communicates directly with MySQL or the internal Prisma service.
+- Renders the responsive UI and manages client-side routing via React Router.
+- Uses a single centralized Axios instance (`src/services/apiClient.js`) configured via `VITE_API_BASE_URL`.
+- Attaches JWT access tokens to outgoing requests to ASP.NET Core and never connects directly to MySQL.
 
-### 2.2 ASP.NET Core Web API (`backend/`)
-- **Primary Public API**: The sole entry point for frontend and Postman clients.
-- **Authentication & Authorization**: Issues and validates JWTs, hashes passwords, and enforces role-based policies (`System Administrator`, `Department Head`, `Instructor`).
-- **Business Logic & Validation**: Owns domain rules (e.g., attendance correction permissions, schedule conflict checks, academic year state rules).
-- **Standard Response Envelope**: Wraps all responses in `ApiResponse<T>` (`success`, `message`, `data` / `errors`) with consistent HTTP status codes.
-- **Global Exception Handling**: Catches unhandled exceptions and translates downstream `PrismaServiceException` errors into clean public API responses without leaking secrets or stack traces.
+### 2.2 `SAMS.Core`
+- Contains the 19 domain entity classes, domain enums (`SystemRole`, `EnrollmentStatus`, `SessionStatus`, `AttendanceStatus`), `ApiResponse<T>`, and core interfaces (`IDateTimeProvider`, `ICurrentUserService`).
+- Has zero external ORM or web-framework dependencies.
 
-### 2.3 Internal Prisma Data-Access Service (`prisma-service/`)
-- **Internal Only**: Binds to localhost/internal network and rejects requests lacking a valid `X-Service-Key` matching `SERVICE_AUTH_SECRET`.
-- **Database Ownership**: Owns `prisma/schema.prisma`, SQL migrations, and `prisma/seed.ts`.
-- **Domain-Scoped Endpoints**: Exposes structured internal routes (`/internal/health`, `/internal/auth`, `/internal/academic`, `/internal/students`, `/internal/courses`, `/internal/attendance`) validated with Zod.
-- **No Arbitrary SQL**: Does not expose raw SQL execution endpoints.
-- **No Duplicated Business Rules**: Performs persistence, relational queries, transactions, and database error mapping (`P2002` unique conflict, `P2003` foreign key violation, `P2025` not found).
+### 2.3 `SAMS.Application`
+- Owns business services (`AuthService`, `RoleService`, `HealthService`), DTOs, input validators, mappings, and repository/data-access interfaces (`IUserRepository`, `IRoleRepository`, `IDatabaseHealthChecker`).
 
-### 2.4 MySQL Database
-- Enforces relational integrity across the 19 approved tables using foreign keys, composite unique constraints, indexes, `CHECK` constraints (MySQL 8.0.16+), and a stored generated guard column enforcing at most one current `AcademicYear`.
+### 2.4 `SAMS.Infrastructure`
+- Implements `SAMSDbContext` using `Pomelo.EntityFrameworkCore.MySql` with Fluent API `IEntityTypeConfiguration<T>` classes under `Persistence/Configurations/`.
+- Owns EF Core migrations (`Persistence/Migrations/`), `DbSeeder`, repository implementations, `JwtTokenService`, and `Pbkdf2PasswordHasher`.
+
+### 2.5 `SAMS.API`
+- Exposes versioned REST endpoints, Swagger/OpenAPI documentation, JWT Bearer authentication, role-based authorization policies (`AdminOnly`, `DepartmentLeadership`, `AcademicStaff`), CORS restrictions, and `GlobalExceptionMiddleware`.
 
 ---
 
-## 3. Security Boundaries
+## 3. Database Integrity & Constraints
 
-1. **Network Exposure**: Only the React frontend and ASP.NET Core API are user-facing. The Prisma service must run on an internal port/network not exposed to external clients.
-2. **Service-to-Service Authentication**: Every `/internal/*` route on the Prisma service requires the `X-Service-Key` header verified with `crypto.timingSafeEqual`.
-3. **Credential Hygiene**: Password hashes (`PasswordHash`), JWT signing keys, and `SERVICE_AUTH_SECRET` are never returned in public API responses or committed to Git.
-4. **CORS Restriction**: ASP.NET Core explicitly restricts cross-origin requests to configured `Cors:AllowedOrigins` (default `http://localhost:5173`).
+- All 19 approved tables and 25 relationships are modeled in `SAMSDbContext` using `DeleteBehavior.Restrict` for academic/attendance history and `DeleteBehavior.Cascade` only on dependent join records (`UserRoles.UserId` and `CourseOfferingInstructors.CourseOfferingId`).
+- MySQL 8.0.16+ `CHECK` constraints enforce `EndDate > StartDate` (`AcademicYears`, `Semesters`), `CreditHours > 0` (`Courses`), `DayOfWeek BETWEEN 1 AND 7`, `EndTime > StartTime`, and `EffectiveTo >= EffectiveFrom` (`ClassSchedules`), plus valid status strings on `Enrollments`, `AttendanceSessions`, `AttendanceRecords`, and `AttendanceChanges`.
+- A custom SQL migration adds the stored generated column `CurrentYearGuard` with unique index `UQ_AcademicYears_SingleCurrent` on `AcademicYears` to guarantee at most one current academic year at the database level.
 
 ---
 
-## 4. Error Translation Flow (Prisma → ASP.NET Core → React)
+## 4. Security Boundaries
 
-1. Prisma throws a known error (e.g., `P2002` unique constraint violation).
-2. Prisma service error middleware maps `P2002` → HTTP `409 Conflict`, `P2025` → HTTP `404 Not Found`, `P2003` → HTTP `400 Bad Request` / `409 Conflict`, Zod validation errors → HTTP `400 Bad Request`, returning `{ success: false, message, errors }`.
-3. `PrismaApiClient` in `SAMS.Infrastructure` inspects non-2xx responses and throws `PrismaServiceException` preserving the HTTP status code and error payload.
-4. `GlobalExceptionMiddleware` in `SAMS.API` translates `PrismaServiceException` into the standardized public `ApiResponse` with the matching HTTP status code (400/404/409/500).
-
+1. **Public Surface:** Only the React SPA and ASP.NET Core API are user-facing; MySQL is reachable only from the ASP.NET Core backend.
+2. **Credential Hygiene:** `PasswordHash`, JWT signing keys, and MySQL connection credentials are never returned in API responses or committed to Git.
+3. **CORS Restriction:** ASP.NET Core restricts cross-origin requests to `Cors:AllowedOrigins` (default `http://localhost:5173`).

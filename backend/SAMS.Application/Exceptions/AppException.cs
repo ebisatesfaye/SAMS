@@ -12,12 +12,3 @@ public class AppException : Exception
         Errors = errors ?? Array.Empty<string>();
     }
 }
-
-public sealed class PrismaServiceException : AppException
-{
-    public PrismaServiceException(string message, int statusCode = 502, IReadOnlyCollection<string>? errors = null)
-        : base(message, statusCode, errors)
-    {
-    }
-}
-

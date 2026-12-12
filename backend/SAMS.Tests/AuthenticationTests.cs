@@ -1,11 +1,14 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SAMS.Application.DTOs;
 using SAMS.Application.Exceptions;
-using SAMS.Application.Interfaces;
 using SAMS.Application.Services;
 using SAMS.Application.Validators;
+using SAMS.Core.Entities;
 using SAMS.Core.Interfaces;
 using SAMS.Infrastructure.Authentication;
+using SAMS.Infrastructure.Persistence;
+using SAMS.Infrastructure.Persistence.Repositories;
 using Xunit;
 
 namespace SAMS.Tests;
@@ -17,26 +20,15 @@ public sealed class AuthenticationTests
         public DateTime UtcNow => new(2026, 12, 12, 12, 0, 0, DateTimeKind.Utc);
     }
 
-    private sealed class FakePrismaApiClient : IPrismaApiClient
+    private static SAMSDbContext CreateInMemoryDbContext()
     {
-        private readonly Func<string, object?, object> _handler;
+        var options = new DbContextOptionsBuilder<SAMSDbContext>()
+            .UseInMemoryDatabase($"SAMS_AuthTests_{Guid.NewGuid()}")
+            .Options;
 
-        public FakePrismaApiClient(Func<string, object?, object> handler)
-        {
-            _handler = handler;
-        }
-
-        public Task<TResponse> GetAsync<TResponse>(string relativePath, CancellationToken cancellationToken = default) =>
-            Task.FromResult((TResponse)_handler(relativePath, null));
-
-        public Task<TResponse> PostAsync<TRequest, TResponse>(string relativePath, TRequest payload, CancellationToken cancellationToken = default) =>
-            Task.FromResult((TResponse)_handler(relativePath, payload));
-
-        public Task<TResponse> PutAsync<TRequest, TResponse>(string relativePath, TRequest payload, CancellationToken cancellationToken = default) =>
-            Task.FromResult((TResponse)_handler(relativePath, payload));
-
-        public Task DeleteAsync(string relativePath, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        var dbContext = new SAMSDbContext(options);
+        dbContext.Database.EnsureCreated();
+        return dbContext;
     }
 
     [Fact]
@@ -64,18 +56,26 @@ public sealed class AuthenticationTests
     [Fact]
     public async Task AuthService_ReturnsJwtForValidActiveUser()
     {
+        await using var dbContext = CreateInMemoryDbContext();
         var hasher = new Pbkdf2PasswordHasher();
-        var storedHash = hasher.HashPassword("ValidPass123!");
-        var fakePrisma = new FakePrismaApiClient((_, _) => new InternalUserAuthDto
+
+        var user = new User
         {
-            UserId = 1,
             FirstName = "Abebe",
             LastName = "Kebede",
             Email = "abebe@haramaya.edu.et",
-            PasswordHash = storedHash,
-            IsActive = true,
-            Roles = new[] { "System Administrator" }
+            PasswordHash = hasher.HashPassword("ValidPass123!"),
+            IsActive = true
+        };
+        dbContext.Users.Add(user);
+        await dbContext.SaveChangesAsync();
+
+        dbContext.UserRoles.Add(new UserRole
+        {
+            UserId = user.UserId,
+            RoleId = 1
         });
+        await dbContext.SaveChangesAsync();
 
         var jwtOptions = Options.Create(new JwtSettings
         {
@@ -85,8 +85,10 @@ public sealed class AuthenticationTests
             ExpirationMinutes = 60
         });
 
-        var jwtService = new JwtTokenService(jwtOptions, new FixedDateTimeProvider());
-        var authService = new AuthService(fakePrisma, hasher, jwtService);
+        var authService = new AuthService(
+            new UserRepository(dbContext),
+            hasher,
+            new JwtTokenService(jwtOptions, new FixedDateTimeProvider()));
 
         var response = await authService.LoginAsync(new LoginRequestDto
         {
@@ -102,29 +104,31 @@ public sealed class AuthenticationTests
     [Fact]
     public async Task AuthService_Throws401WhenUserIsInactive()
     {
+        await using var dbContext = CreateInMemoryDbContext();
         var hasher = new Pbkdf2PasswordHasher();
-        var fakePrisma = new FakePrismaApiClient((_, _) => new InternalUserAuthDto
+
+        dbContext.Users.Add(new User
         {
-            UserId = 2,
             FirstName = "Inactive",
             LastName = "User",
             Email = "inactive@haramaya.edu.et",
             PasswordHash = hasher.HashPassword("ValidPass123!"),
-            IsActive = false,
-            Roles = new[] { "Instructor" }
+            IsActive = false
         });
+        await dbContext.SaveChangesAsync();
 
-        var jwtService = new JwtTokenService(
-            Options.Create(new JwtSettings
-            {
-                SecretKey = "TEST_ONLY_SIGNING_KEY_AT_LEAST_32_CHARS_LONG",
-                Issuer = "SAMS.API",
-                Audience = "SAMS.Frontend",
-                ExpirationMinutes = 60
-            }),
-            new FixedDateTimeProvider());
-
-        var authService = new AuthService(fakePrisma, hasher, jwtService);
+        var authService = new AuthService(
+            new UserRepository(dbContext),
+            hasher,
+            new JwtTokenService(
+                Options.Create(new JwtSettings
+                {
+                    SecretKey = "TEST_ONLY_SIGNING_KEY_AT_LEAST_32_CHARS_LONG",
+                    Issuer = "SAMS.API",
+                    Audience = "SAMS.Frontend",
+                    ExpirationMinutes = 60
+                }),
+                new FixedDateTimeProvider()));
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             authService.LoginAsync(new LoginRequestDto
@@ -136,4 +140,3 @@ public sealed class AuthenticationTests
         Assert.Equal(401, ex.StatusCode);
     }
 }
-

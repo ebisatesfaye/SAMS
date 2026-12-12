@@ -8,16 +8,16 @@ namespace SAMS.Application.Services;
 
 public sealed class AuthService : IAuthService
 {
-    private readonly IPrismaApiClient _prismaApiClient;
+    private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenService _jwtTokenService;
 
     public AuthService(
-        IPrismaApiClient prismaApiClient,
+        IUserRepository userRepository,
         IPasswordHasher passwordHasher,
         IJwtTokenService jwtTokenService)
     {
-        _prismaApiClient = prismaApiClient;
+        _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _jwtTokenService = jwtTokenService;
     }
@@ -30,20 +30,10 @@ public sealed class AuthService : IAuthService
             throw new AppException("Validation failed.", 400, validationErrors);
         }
 
-        InternalUserAuthDto user;
-        try
-        {
-            user = await _prismaApiClient.PostAsync<object, InternalUserAuthDto>(
-                "/internal/users/lookup-auth",
-                new { email = request.Email.Trim() },
-                cancellationToken);
-        }
-        catch (PrismaServiceException ex) when (ex.StatusCode == 404)
-        {
-            throw new AppException("Invalid email or password.", 401);
-        }
+        var normalizedEmail = request.Email.Trim();
+        var user = await _userRepository.GetByEmailWithRolesAsync(normalizedEmail, cancellationToken);
 
-        if (!user.IsActive || !_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
+        if (user is null || !user.IsActive || !_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {
             throw new AppException("Invalid email or password.", 401);
         }
@@ -59,4 +49,3 @@ public sealed class AuthService : IAuthService
         };
     }
 }
-

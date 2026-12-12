@@ -53,9 +53,9 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="card">
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Internal Prisma Service</div>
-          <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: '0.35rem' }}>
-            {loading ? 'Checking...' : health?.prismaServiceStatus ?? 'Unknown'}
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>ORM Provider</div>
+          <div style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: '0.35rem' }}>
+            {loading ? 'Checking...' : health?.ormProvider ?? 'Entity Framework Core'}
           </div>
         </div>
         <div className="card">
@@ -89,4 +89,3 @@ export default function DashboardPage() {
     </section>
   );
 }
-

@@ -5,16 +5,22 @@ namespace SAMS.Application.Services;
 
 public sealed class RoleService : IRoleService
 {
-    private readonly IPrismaApiClient _prismaApiClient;
+    private readonly IRoleRepository _roleRepository;
 
-    public RoleService(IPrismaApiClient prismaApiClient)
+    public RoleService(IRoleRepository roleRepository)
     {
-        _prismaApiClient = prismaApiClient;
+        _roleRepository = roleRepository;
     }
 
     public async Task<IReadOnlyCollection<RoleDto>> GetRolesAsync(CancellationToken cancellationToken = default)
     {
-        return await _prismaApiClient.GetAsync<IReadOnlyCollection<RoleDto>>("/internal/roles", cancellationToken);
+        var roles = await _roleRepository.GetAllAsync(cancellationToken);
+        return roles
+            .Select(r => new RoleDto
+            {
+                RoleId = r.RoleId,
+                RoleName = r.RoleName
+            })
+            .ToArray();
     }
 }
-

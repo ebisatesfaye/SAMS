@@ -7,6 +7,8 @@ public sealed class College
     public string CollegeName { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
+
+    public ICollection<Department> Departments { get; set; } = new List<Department>();
 }
 
 public sealed class Department
@@ -17,6 +19,13 @@ public sealed class Department
     public string DepartmentName { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
+
+    public College College { get; set; } = null!;
+    public ICollection<User> Users { get; set; } = new List<User>();
+    public ICollection<Semester> Semesters { get; set; } = new List<Semester>();
+    public ICollection<Batch> Batches { get; set; } = new List<Batch>();
+    public ICollection<Instructor> Instructors { get; set; } = new List<Instructor>();
+    public ICollection<Course> Courses { get; set; } = new List<Course>();
 }
 
 public sealed class AcademicYear
@@ -28,6 +37,9 @@ public sealed class AcademicYear
     public bool IsCurrent { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
+
+    public ICollection<Semester> Semesters { get; set; } = new List<Semester>();
+    public ICollection<Batch> Batches { get; set; } = new List<Batch>();
 }
 
 public sealed class Semester
@@ -39,6 +51,10 @@ public sealed class Semester
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
     public bool IsActive { get; set; } = true;
+
+    public AcademicYear AcademicYear { get; set; } = null!;
+    public Department Department { get; set; } = null!;
+    public ICollection<CourseOffering> CourseOfferings { get; set; } = new List<CourseOffering>();
 }
 
 public sealed class Batch
@@ -49,6 +65,10 @@ public sealed class Batch
     public string BatchName { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
+
+    public Department Department { get; set; } = null!;
+    public AcademicYear AcademicYear { get; set; } = null!;
+    public ICollection<Section> Sections { get; set; } = new List<Section>();
 }
 
 public sealed class Section
@@ -57,5 +77,8 @@ public sealed class Section
     public int BatchId { get; set; }
     public string SectionName { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
-}
 
+    public Batch Batch { get; set; } = null!;
+    public ICollection<Student> Students { get; set; } = new List<Student>();
+    public ICollection<CourseOffering> CourseOfferings { get; set; } = new List<CourseOffering>();
+}

@@ -12,6 +12,9 @@ public sealed class Student
     public int SectionId { get; set; }
     public DateOnly EnrollmentDate { get; set; }
     public bool IsActive { get; set; } = true;
+
+    public Section Section { get; set; } = null!;
+    public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
 }
 
 public sealed class Enrollment
@@ -21,5 +24,8 @@ public sealed class Enrollment
     public int StudentId { get; set; }
     public DateTime EnrollmentDate { get; set; }
     public EnrollmentStatus EnrollmentStatus { get; set; } = EnrollmentStatus.Enrolled;
-}
 
+    public CourseOffering CourseOffering { get; set; } = null!;
+    public Student Student { get; set; } = null!;
+    public ICollection<AttendanceRecord> AttendanceRecords { get; set; } = new List<AttendanceRecord>();
+}

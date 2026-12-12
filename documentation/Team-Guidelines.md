@@ -7,26 +7,21 @@
 
 ## 1. Core Principles
 
-1. **Architecture Respect:** All requests flow `React -> ASP.NET Core -> Internal Prisma Service -> MySQL`. Never bypass ASP.NET Core from React, and never duplicate business logic inside the Prisma service.
-2. **Schema Stability:** The 19-table database schema is approved and frozen for module development. Do not rename tables/columns, add/drop foreign keys, or alter relationships independently.
-3. **Database Migration Ownership:** Only the **Team Lead (Member 1)** creates, reviews, and approves Prisma migrations.
-4. **Secret Hygiene:** Never commit `.env`, `appsettings.Development.json`, database passwords, JWT keys, or `SERVICE_AUTH_SECRET`.
+1. **Architecture Respect:** All requests flow `React -> ASP.NET Core Web API -> Entity Framework Core -> MySQL`. Never connect React directly to MySQL.
+2. **Schema Stability:** The 19-table database schema is approved and frozen for module development. Do not rename tables/columns, add `Description` attributes, add/drop foreign keys, or alter relationships independently.
+3. **Database Migration Ownership:** Only the **Team Lead (Member 1)** creates, reviews, and approves EF Core migrations (`SAMS.Infrastructure/Persistence/Migrations`).
+4. **Secret Hygiene:** Never commit `.env`, `appsettings.Development.json`, MySQL passwords, or JWT signing keys.
 
 ---
 
 ## 2. Coding Standards
 
-### C# / ASP.NET Core
+### C# / ASP.NET Core & Entity Framework Core
 - **PascalCase** for classes, interfaces (`I`-prefixed), methods, properties, enums, and namespaces (`SAMS.*`).
 - **camelCase** for local variables and method parameters; `_camelCase` for private readonly fields.
-- Keep controllers thin; place business logic in `SAMS.Application` services.
-- Never return domain entities with sensitive fields (`PasswordHash`) directly from controllers; always map to DTOs.
-
-### TypeScript / Prisma Service
-- **PascalCase** for Prisma model names and mapped MySQL table/column names (`College`, `@@map("Colleges")`, `@map("CollegeId")`).
-- **camelCase** for TypeScript variables, functions, and Prisma field properties.
-- Validate every internal endpoint payload using Zod schemas in `src/validators/`.
-- Use `prisma.$transaction(...)` for multi-table writes (e.g., creating `AttendanceChange` while updating `AttendanceRecord`).
+- Keep controllers thin; place business logic in `SAMS.Application` services and EF Core queries in `SAMS.Infrastructure/Persistence/Repositories`.
+- Place Fluent API mappings in `SAMS.Infrastructure/Persistence/Configurations/` rather than cluttering `SAMSDbContext.OnModelCreating`.
+- Never return `User` entities containing `PasswordHash` directly from controllers; always map to DTOs.
 
 ### React / Frontend
 - **PascalCase** for React components and component filenames (`PageHeader.jsx`).
@@ -56,6 +51,5 @@
 
 - All work happens on `feature/<module>` branches branched from `develop`.
 - Minimum **1 peer/Team Lead review** required before merging into `develop`.
-- Verify all three services build/compile cleanly before opening a PR.
+- Verify backend (`dotnet build`, `dotnet test`) and frontend (`npm run build`) pass before opening a PR.
 - Keep PRs scoped to your assigned module; discuss cross-module DTO or interface changes in advance with the Team Lead.
-

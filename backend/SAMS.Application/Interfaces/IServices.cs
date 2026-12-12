@@ -1,5 +1,6 @@
 using SAMS.Application.DTOs;
 using SAMS.Core.DTOs;
+using SAMS.Core.Entities;
 
 namespace SAMS.Application.Interfaces;
 
@@ -29,3 +30,17 @@ public interface IPasswordHasher
     bool VerifyPassword(string password, string storedHash);
 }
 
+public interface IUserRepository
+{
+    Task<User?> GetByEmailWithRolesAsync(string email, CancellationToken cancellationToken = default);
+}
+
+public interface IRoleRepository
+{
+    Task<IReadOnlyCollection<Role>> GetAllAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IDatabaseHealthChecker
+{
+    Task<bool> CanConnectAsync(CancellationToken cancellationToken = default);
+}

@@ -5,7 +5,7 @@ const TOKEN_STORAGE_KEY = 'sams_access_token';
 
 /**
  * Single centralized Axios client for all communication with ASP.NET Core Web API.
- * Never configure another client pointing to Prisma or MySQL.
+ * Never configure another client pointing directly to MySQL.
  */
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
