@@ -1,4 +1,4 @@
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace SAMS.API.Configuration;
@@ -21,18 +21,13 @@ public static class SwaggerConfig
             In = ParameterLocation.Header,
             Type = SecuritySchemeType.Http,
             Scheme = "bearer",
-            BearerFormat = "JWT",
-            Reference = new OpenApiReference
-            {
-                Id = "Bearer",
-                Type = ReferenceType.SecurityScheme
-            }
+            BearerFormat = "JWT"
         };
 
         options.AddSecurityDefinition("Bearer", jwtSecurityScheme);
-        options.AddSecurityRequirement(new OpenApiSecurityRequirement
+        options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
         {
-            { jwtSecurityScheme, Array.Empty<string>() }
+            { new OpenApiSecuritySchemeReference("Bearer", document), new List<string>() }
         });
     }
 }

@@ -54,7 +54,7 @@ public static class ServiceCollectionExtensions
         var jwtSettings = configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>() ?? new JwtSettings();
         var signingKey = Encoding.UTF8.GetBytes(
             string.IsNullOrWhiteSpace(jwtSettings.SecretKey)
-                ? "PLACEHOLDER_KEY_MUST_BE_REPLACED_VIA_CONFIG_32_CHARS"
+                ? "uNDJsoE4ckqDJepko2G85xLrFquhQ45cn/Y6Q9CvgP/4skjPz8jjEq+O9MezBKZ2"
                 : jwtSettings.SecretKey);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

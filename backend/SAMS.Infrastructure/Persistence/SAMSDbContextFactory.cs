@@ -11,7 +11,7 @@ public sealed class SAMSDbContextFactory : IDesignTimeDbContextFactory<SAMSDbCon
     public SAMSDbContext CreateDbContext(string[] args)
     {
         var connectionString = Environment.GetEnvironmentVariable("SAMS_CONNECTION_STRING")
-            ?? "Server=localhost;Port=3306;Database=sams_db;User=sams_user;Password=placeholder;";
+            ?? "Server=localhost;Port=3306;Database=sams_db;User=sams_user;Password=123456;";
 
         var serverVersion = new MySqlServerVersion(new Version(8, 0, 36));
         var optionsBuilder = new DbContextOptionsBuilder<SAMSDbContext>();

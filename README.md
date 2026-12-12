@@ -19,8 +19,8 @@ This repository contains the initialized project foundation designed so all five
 | Layer | Technology |
 | :--- | :--- |
 | **Frontend** | React.js, Vite, JavaScript (JSX), React Router, Axios, CSS |
-| **Backend API** | ASP.NET Core Web API (.NET 9 / C#), JWT Auth, Swagger / OpenAPI |
-| **ORM / Data Access** | Entity Framework Core 9 (`Pomelo.EntityFrameworkCore.MySql`) |
+| **Backend API** | ASP.NET Core Web API (.NET 11 / C#), JWT Auth, Swagger / OpenAPI |
+| **ORM / Data Access** | Entity Framework Core 11 (`Microting.EntityFrameworkCore.MySql`) |
 | **Database** | MySQL Server 8.0.16+ (managed via EF Core Migrations) |
 | **Collaboration** | Git, GitHub, Environment Variables / User Secrets, Postman-compatible REST APIs |
 
@@ -35,14 +35,14 @@ React Frontend (Vite + Axios)
         │  HTTPS / JSON + JWT Bearer Token
         ▼
 ASP.NET Core Web API (SAMS.API / SAMS.Application / SAMS.Core / SAMS.Infrastructure)
-        │  Entity Framework Core (Pomelo.EntityFrameworkCore.MySql)
+        │  Entity Framework Core (Microting.EntityFrameworkCore.MySql)
         ▼
 MySQL Server 8.0.16+ (19 Approved Tables + SQL Constraints)
 ```
 
 - **React** communicates **only** with the **ASP.NET Core Web API**.
 - **ASP.NET Core Web API** owns authentication, authorization, business rules, input validation, API response formatting, and data access via `SAMSDbContext`.
-- **Entity Framework Core** (`Pomelo.EntityFrameworkCore.MySql`) manages relational mappings, migrations, and MySQL queries.
+- **Entity Framework Core** (`Microting.EntityFrameworkCore.MySql`) manages relational mappings, migrations, and MySQL queries.
 
 ---
 
@@ -59,6 +59,7 @@ SAMS/
 ├── frontend/                 # React + Vite JSX application
 │   └── src/                  # Layout, shared components, context, routes, 5 feature modules
 ├── documentation/            # Architecture, API, Git workflow, team & module docs
+├── run-backend.sh            # One-command backend launcher (macOS/Linux)
 ├── .gitignore
 └── README.md
 ```
@@ -70,7 +71,7 @@ SAMS/
 Ensure the following tools are installed locally before setting up the project:
 
 - **Git** (2.40+)
-- **.NET SDK** (9.0+)
+- **.NET SDK** (11.0.101)
 - **Node.js** (20 LTS+ recommended) and **npm**
 - **MySQL Server** (8.0.16+ required for `CHECK` constraints and stored generated columns)
 
@@ -80,19 +81,37 @@ Ensure the following tools are installed locally before setting up the project:
 
 Never commit secrets, passwords, `.env` files, or `appsettings.Development.json` to Git.
 
-1. **ASP.NET Core (`backend/SAMS.API` User Secrets or untracked `appsettings.Development.json`)**
-   ```powershell
-   cd backend\SAMS.API
-   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;Port=3306;Database=sams_db;User=sams_user;Password=<YOUR_MYSQL_PASSWORD>;"
-   dotnet user-secrets set "JwtSettings:SecretKey" "<YOUR_32+_CHAR_JWT_SIGNING_SECRET>"
+1. **Create the MySQL database and API user** (local Linux MySQL install):
+   ```bash
+   sudo mysql
    ```
-   Or set environment variables:
+   Run these SQL statements in the MySQL prompt, replacing the example password:
+   ```sql
+   CREATE DATABASE sams_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+   CREATE USER 'sams_user'@'localhost' IDENTIFIED BY '123456';
+   GRANT ALL PRIVILEGES ON sams_db.* TO 'sams_user'@'localhost';
+   ```
+   If `sams_db` or `sams_user` already exists, skip its `CREATE` statement. MySQL should accept connections on port `3306`.
+   To test the application user's connection from a terminal:
+   ```bash
+   mysql -h 127.0.0.1 -P 3306 -u sams_user -p sams_db
+   ```
+   Enter the password when prompted.
+
+2. **Configure the backend connection** with User Secrets from the repository root. Replace the password with the one used when creating the MySQL user:
+   ```bash
+   cd backend/SAMS.API
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=127.0.0.1;Port=3306;Database=sams_db;User=sams_user;Password=123456;"
+   dotnet user-secrets set "JwtSettings:SecretKey" "uNDJsoE4ckqDJepko2G85xLrFquhQ45cn/Y6Q9CvgP/4skjPz8jjEq+O9MezBKZ2"
+   cd ../..
+   ```
+   User Secrets are stored outside the repository. For remote MySQL, change `Server` to its hostname or IP and configure MySQL/network access for the API host. Alternatively, use these environment variables:
    - `ConnectionStrings__DefaultConnection`
    - `JwtSettings__SecretKey`
    - `Database__MySqlVersion` (default: `8.0.36`)
    - `Cors__AllowedOrigins__0` (default: `http://localhost:5173`)
 
-2. **Frontend (`frontend/.env`)**
+3. **Frontend (`frontend/.env`)**
    ```bash
    cp frontend/.env.example frontend/.env
    ```
@@ -102,32 +121,28 @@ Never commit secrets, passwords, `.env` files, or `appsettings.Development.json`
 
 ## 7. Database Initialization (EF Core Migrations)
 
-1. Ensure MySQL Server 8.0.16+ is running and create the database (or allow EF Core to create it if your MySQL user has `CREATE` privileges).
-2. Restore the local `dotnet-ef` tool and apply the initial migration (includes all 19 approved tables, foreign keys, composite keys, unique constraints, indexes, `CHECK` constraints, single-current `AcademicYear` guard, and initial 3 roles):
+After configuring MySQL above, apply the initial migration once to create the schema. The configured user needs privileges to create and modify tables:
    ```powershell
    cd backend
    dotnet tool restore
    dotnet ef database update --project SAMS.Infrastructure --startup-project SAMS.API
    ```
-   *(Only the Team Lead creates and merges new EF Core migrations.)*
+   On macOS/Linux, run the same commands in a terminal. *(Only the Team Lead creates and merges new EF Core migrations.)*
 
 ---
 
 ## 8. Running the Application
 
-Open two terminals from the repository root:
+After initial setup, start the backend from the repository root with one command:
 
-### Terminal 1 — ASP.NET Core Web API
-```powershell
-cd backend
-dotnet restore
-dotnet run --project SAMS.API
+```bash
+./run-backend.sh
 ```
-Runs by default on `http://localhost:5050`.
+The script restores/builds as needed and runs the API on `http://localhost:5050`. On Windows, run `dotnet run --project backend/SAMS.API --launch-profile http` from the repository root instead.
 - Swagger UI: `http://localhost:5050/swagger`
 - Health check (verifies API + MySQL connectivity via EF Core): `GET http://localhost:5050/api/health`
 
-### Terminal 2 — React Frontend
+Run the frontend separately in another terminal:
 ```powershell
 cd frontend
 npm install

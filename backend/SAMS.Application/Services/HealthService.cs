@@ -31,7 +31,7 @@ public sealed class HealthService : IHealthService
         {
             ApiService = "SAMS.API",
             Status = canConnect ? "Healthy" : "Degraded",
-            OrmProvider = "Entity Framework Core (Pomelo MySQL)",
+            OrmProvider = "Entity Framework Core (Microting MySQL)",
             DatabaseStatus = canConnect ? "Connected" : "Unavailable",
             CheckedAtUtc = _dateTimeProvider.UtcNow
         };

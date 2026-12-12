@@ -19,7 +19,7 @@ The Student Attendance Management System (SAMS) implements a Clean Architecture 
 │     • SAMS.Infrastructure (SAMSDbContext, EF Configs,            │
 │       Repositories, Migrations, JWT & PBKDF2 Auth)               │
 └───────────────────────────────┬──────────────────────────────────┘
-                                │ Entity Framework Core (Pomelo MySQL)
+                                │ Entity Framework Core (Microting MySQL)
                                 ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │  3. MySQL Server 8.0.16+ (19 Approved Tables + SQL Constraints)  │
@@ -43,7 +43,7 @@ The Student Attendance Management System (SAMS) implements a Clean Architecture 
 - Owns business services (`AuthService`, `RoleService`, `HealthService`), DTOs, input validators, mappings, and repository/data-access interfaces (`IUserRepository`, `IRoleRepository`, `IDatabaseHealthChecker`).
 
 ### 2.4 `SAMS.Infrastructure`
-- Implements `SAMSDbContext` using `Pomelo.EntityFrameworkCore.MySql` with Fluent API `IEntityTypeConfiguration<T>` classes under `Persistence/Configurations/`.
+- Implements `SAMSDbContext` using `Microting.EntityFrameworkCore.MySql` with Fluent API `IEntityTypeConfiguration<T>` classes under `Persistence/Configurations/`.
 - Owns EF Core migrations (`Persistence/Migrations/`), `DbSeeder`, repository implementations, `JwtTokenService`, and `Pbkdf2PasswordHasher`.
 
 ### 2.5 `SAMS.API`
