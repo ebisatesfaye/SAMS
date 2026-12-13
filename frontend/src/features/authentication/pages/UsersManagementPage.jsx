@@ -7,6 +7,7 @@ import LoadingSpinner from '../../../components/common/LoadingSpinner';
 import PageHeader from '../../../components/common/PageHeader';
 import { useAuth } from '../../../hooks/useAuth';
 import { useNotification } from '../../../hooks/useNotification';
+import { getDepartments } from '../../admin/services/adminService';
 import {
   activateUser,
   assignRoleToUser,
@@ -35,29 +36,36 @@ export default function UsersManagementPage() {
 
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [editingUserId, setEditingUserId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [filters, setFilters] = useState({ search: '', roleId: '', isActive: '' });
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (activeFilters = filters) => {
     setLoading(true);
     setError('');
     try {
-      const [usersData, rolesData] = await Promise.all([getUsers(), getRoles()]);
+      const [usersData, rolesData, deptData] = await Promise.all([
+        getUsers(activeFilters),
+        getRoles(),
+        getDepartments(),
+      ]);
       setUsers(usersData);
       setRoles(rolesData);
+      setDepartments(deptData);
     } catch (err) {
       setError(err.message || 'Failed to load users and roles.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [filters]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadData(filters);
+  }, [loadData, filters]);
 
   function resetForm() {
     setEditingUserId(null);
@@ -217,13 +225,21 @@ export default function UsersManagementPage() {
               value={form.phoneNumber}
               onChange={(e) => setForm((p) => ({ ...p, phoneNumber: e.target.value }))}
             />
-            <FormField
-              id="departmentId"
-              label="Department ID (optional)"
-              type="number"
-              value={form.departmentId}
-              onChange={(e) => setForm((p) => ({ ...p, departmentId: e.target.value }))}
-            />
+            <div className="form-field">
+              <label htmlFor="departmentId">Department (optional)</label>
+              <select
+                id="departmentId"
+                value={form.departmentId}
+                onChange={(e) => setForm((p) => ({ ...p, departmentId: e.target.value }))}
+              >
+                <option value="">Institution-wide (None)</option>
+                {departments.map((d) => (
+                  <option key={d.departmentId} value={d.departmentId}>
+                    {d.collegeCode} / {d.departmentCode} — {d.departmentName}
+                  </option>
+                ))}
+              </select>
+            </div>
             {!editingUserId && (
               <FormField
                 id="password"
@@ -270,7 +286,64 @@ export default function UsersManagementPage() {
       </div>
 
       <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.08rem' }}>System Users</h2>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+            marginBottom: '1rem',
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: '1.08rem' }}>System Users</h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+            <input
+              type="search"
+              aria-label="Search users"
+              placeholder="Search name or email..."
+              value={filters.search}
+              onChange={(e) => setFilters((p) => ({ ...p, search: e.target.value }))}
+              style={{
+                padding: '0.45rem 0.7rem',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-color)',
+                minWidth: '210px',
+              }}
+            />
+            <select
+              aria-label="Filter by role"
+              value={filters.roleId}
+              onChange={(e) => setFilters((p) => ({ ...p, roleId: e.target.value }))}
+              style={{
+                padding: '0.45rem 0.65rem',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-color)',
+              }}
+            >
+              <option value="">All Roles</option>
+              {roles.map((r) => (
+                <option key={r.roleId} value={r.roleId}>
+                  {r.roleName}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by status"
+              value={filters.isActive}
+              onChange={(e) => setFilters((p) => ({ ...p, isActive: e.target.value }))}
+              style={{
+                padding: '0.45rem 0.65rem',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-color)',
+              }}
+            >
+              <option value="">All Statuses</option>
+              <option value="true">Active Only</option>
+              <option value="false">Inactive Only</option>
+            </select>
+          </div>
+        </div>
         {loading ? (
           <LoadingSpinner label="Loading users..." />
         ) : (
@@ -287,7 +360,11 @@ export default function UsersManagementPage() {
               {
                 key: 'departmentId',
                 header: 'Department',
-                render: (row) => row.departmentId ?? 'Institution-wide',
+                render: (row) => {
+                  if (!row.departmentId) return 'Institution-wide';
+                  const match = departments.find((d) => d.departmentId === row.departmentId);
+                  return match ? `${match.departmentCode} — ${match.departmentName}` : `Dept #${row.departmentId}`;
+                },
               },
               {
                 key: 'roles',

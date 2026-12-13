@@ -46,6 +46,22 @@ public sealed class AuthController : ControllerBase
         return Ok(ApiResponse<UserDto>.Ok(profile, "Authenticated user profile retrieved."));
     }
 
+    [HttpPut("me")]
+    [Authorize]
+    [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<ApiResponse<UserDto>>> UpdateCurrentUser(
+        [FromBody] UpdateProfileRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _authService.UpdateCurrentProfileAsync(
+            _currentUserService.GetRequiredUserId(),
+            request,
+            cancellationToken);
+        return Ok(ApiResponse<UserDto>.Ok(updated, "Profile updated successfully."));
+    }
+
     [HttpPost("change-password")]
     [Authorize]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]

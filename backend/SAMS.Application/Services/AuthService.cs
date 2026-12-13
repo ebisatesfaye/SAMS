@@ -64,6 +64,34 @@ public sealed class AuthService : IAuthService
         return user.ToDto();
     }
 
+    public async Task<UserDto> UpdateCurrentProfileAsync(
+        int userId,
+        UpdateProfileRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        var validationErrors = UserRequestValidator.ValidateUpdateSelfProfile(request);
+        if (validationErrors.Count > 0)
+        {
+            throw new AppException("Validation failed.", 400, validationErrors);
+        }
+
+        var user = await _userRepository.GetByIdWithRolesAsync(userId, asTracking: true, cancellationToken);
+        if (user is null || !user.IsActive)
+        {
+            throw new AppException("Authenticated user account is unavailable.", 401);
+        }
+
+        user.FirstName = request.FirstName.Trim();
+        user.MiddleName = string.IsNullOrWhiteSpace(request.MiddleName) ? null : request.MiddleName.Trim();
+        user.LastName = request.LastName.Trim();
+        user.PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
+        user.UpdatedAt = _dateTimeProvider.UtcNow;
+
+        await _userRepository.SaveChangesAsync(cancellationToken);
+
+        return user.ToDto();
+    }
+
     public async Task ChangePasswordAsync(
         int userId,
         ChangePasswordRequestDto request,

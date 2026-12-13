@@ -6,6 +6,14 @@ public sealed class RoleDto
     public string RoleName { get; init; } = string.Empty;
 }
 
+public sealed class RoleSummaryDto
+{
+    public int RoleId { get; init; }
+    public string RoleName { get; init; } = string.Empty;
+    public int TotalUsers { get; init; }
+    public int ActiveUsers { get; init; }
+}
+
 public sealed class UserRoleDto
 {
     public int RoleId { get; init; }

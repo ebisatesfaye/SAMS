@@ -82,5 +82,23 @@ public static class UserRequestValidator
 
         return errors;
     }
+
+    public static IReadOnlyCollection<string> ValidateUpdateSelfProfile(UpdateProfileRequestDto? request)
+    {
+        if (request is null)
+        {
+            return new[] { "Request body is required." };
+        }
+
+        var errors = new List<string>();
+        ValidationHelpers.ValidateNameAndPhoneFields(
+            errors,
+            request.FirstName,
+            request.MiddleName,
+            request.LastName,
+            request.PhoneNumber);
+
+        return errors;
+    }
 }
 

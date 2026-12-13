@@ -31,6 +31,16 @@ public sealed class RolesController : ControllerBase
         return Ok(ApiResponse<IReadOnlyCollection<RoleDto>>.Ok(roles, "Roles retrieved successfully."));
     }
 
+    [HttpGet("roles/summary")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyCollection<RoleSummaryDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<RoleSummaryDto>>>> GetRoleSummaries(
+        CancellationToken cancellationToken)
+    {
+        var summaries = await _roleService.GetRoleSummariesAsync(cancellationToken);
+        return Ok(ApiResponse<IReadOnlyCollection<RoleSummaryDto>>.Ok(summaries, "Role summaries retrieved successfully."));
+    }
+
     [HttpGet("users/{id:int}/roles")]
     [Authorize(Policy = "DepartmentLeadership")]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyCollection<UserRoleDto>>), StatusCodes.Status200OK)]

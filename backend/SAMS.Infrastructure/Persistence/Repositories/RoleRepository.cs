@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SAMS.Application.DTOs;
 using SAMS.Application.Interfaces;
 using SAMS.Core.Entities;
 
@@ -18,6 +19,22 @@ public sealed class RoleRepository : IRoleRepository
         return await _dbContext.Roles
             .AsNoTracking()
             .OrderBy(r => r.RoleId)
+            .ToArrayAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<RoleSummaryDto>> GetSummariesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Roles
+            .AsNoTracking()
+            .OrderBy(r => r.RoleId)
+            .Select(r => new RoleSummaryDto
+            {
+                RoleId = r.RoleId,
+                RoleName = r.RoleName,
+                TotalUsers = r.UserRoles.Count,
+                ActiveUsers = r.UserRoles.Count(ur => ur.User.IsActive)
+            })
             .ToArrayAsync(cancellationToken);
     }
 

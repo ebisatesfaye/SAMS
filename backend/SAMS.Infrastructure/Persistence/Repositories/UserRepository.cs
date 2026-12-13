@@ -39,6 +39,9 @@ public sealed class UserRepository : IUserRepository
 
     public async Task<IReadOnlyCollection<User>> GetAllWithRolesAsync(
         int? departmentId = null,
+        string? search = null,
+        int? roleId = null,
+        bool? isActive = null,
         CancellationToken cancellationToken = default)
     {
         var query = _dbContext.Users
@@ -50,6 +53,25 @@ public sealed class UserRepository : IUserRepository
         if (departmentId.HasValue)
         {
             query = query.Where(u => u.DepartmentId == departmentId.Value);
+        }
+
+        if (isActive.HasValue)
+        {
+            query = query.Where(u => u.IsActive == isActive.Value);
+        }
+
+        if (roleId.HasValue)
+        {
+            query = query.Where(u => u.UserRoles.Any(ur => ur.RoleId == roleId.Value));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(u =>
+                u.FirstName.ToLower().Contains(term)
+                || u.LastName.ToLower().Contains(term)
+                || u.Email.ToLower().Contains(term));
         }
 
         return await query
