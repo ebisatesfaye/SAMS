@@ -126,6 +126,14 @@ export function NavIcon({ name, size = 18 }) {
           <polyline points="12 6 12 12 16 14" />
         </svg>
       );
+    case 'chart':
+      return (
+        <svg {...props}>
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+      );
     case 'info':
     default:
       return (

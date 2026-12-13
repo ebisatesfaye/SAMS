@@ -14,6 +14,18 @@ import ProfilePage from '../features/authentication/pages/ProfilePage';
 import RolesManagementPage from '../features/authentication/pages/RolesManagementPage';
 import UsersManagementPage from '../features/authentication/pages/UsersManagementPage';
 import CoursesPage from '../features/courses/pages/CoursesPage';
+import DeptAcademicPage from '../features/department-head/pages/DeptAcademicPage';
+import DeptAttendanceReportsPage from '../features/department-head/pages/DeptAttendanceReportsPage';
+import DeptCoursesOfferingsPage from '../features/department-head/pages/DeptCoursesOfferingsPage';
+import DeptInstructorsPage from '../features/department-head/pages/DeptInstructorsPage';
+import DeptNotificationsPage from '../features/department-head/pages/DeptNotificationsPage';
+import DeptStudentsPage from '../features/department-head/pages/DeptStudentsPage';
+import InstructorAttendancePage from '../features/instructor/pages/InstructorAttendancePage';
+import InstructorClassesPage from '../features/instructor/pages/InstructorClassesPage';
+import InstructorCoursesPage from '../features/instructor/pages/InstructorCoursesPage';
+import InstructorNotificationsPage from '../features/instructor/pages/InstructorNotificationsPage';
+import InstructorReportsPage from '../features/instructor/pages/InstructorReportsPage';
+import InstructorStudentsPage from '../features/instructor/pages/InstructorStudentsPage';
 import StudentsPage from '../features/students/pages/StudentsPage';
 import { useAuth } from '../hooks/useAuth';
 import { SYSTEM_ROLES } from '../utils/roles';
@@ -43,6 +55,24 @@ export default function AppRoutes() {
             <Route path="/department-heads" element={<DepartmentHeadAssignmentPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+          </Route>
+
+          <Route element={<ProtectedRoute allowedRoles={[SYSTEM_ROLES.DEPARTMENT_HEAD]} />}>
+            <Route path="/dept/academic" element={<DeptAcademicPage />} />
+            <Route path="/dept/students" element={<DeptStudentsPage />} />
+            <Route path="/dept/instructors" element={<DeptInstructorsPage />} />
+            <Route path="/dept/courses" element={<DeptCoursesOfferingsPage />} />
+            <Route path="/dept/attendance" element={<DeptAttendanceReportsPage />} />
+            <Route path="/dept/notifications" element={<DeptNotificationsPage />} />
+          </Route>
+
+          <Route element={<ProtectedRoute allowedRoles={[SYSTEM_ROLES.INSTRUCTOR]} />}>
+            <Route path="/instructor/courses" element={<InstructorCoursesPage />} />
+            <Route path="/instructor/classes" element={<InstructorClassesPage />} />
+            <Route path="/instructor/attendance" element={<InstructorAttendancePage />} />
+            <Route path="/instructor/students" element={<InstructorStudentsPage />} />
+            <Route path="/instructor/reports" element={<InstructorReportsPage />} />
+            <Route path="/instructor/notifications" element={<InstructorNotificationsPage />} />
           </Route>
 
           <Route

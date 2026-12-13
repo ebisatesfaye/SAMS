@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { getAdminDashboard } from '../../features/admin/services/adminService';
+import { getDepartmentHeadDashboard } from '../../features/department-head/services/departmentHeadService';
+import { getInstructorDashboard } from '../../features/instructor/services/instructorService';
 import { useAuth } from '../../hooks/useAuth';
 import { useNotification } from '../../hooks/useNotification';
 import { SYSTEM_ROLES } from '../../utils/roles';
@@ -14,12 +16,22 @@ export default function AppLayout() {
   const [systemNotifications, setSystemNotifications] = useState([]);
   const { user } = useAuth();
   const { notification, clearNotification } = useNotification();
-  const isAdmin = (user?.roles ?? []).includes(SYSTEM_ROLES.SYSTEM_ADMINISTRATOR);
+  const roles = user?.roles ?? [];
+  const isAdmin = roles.includes(SYSTEM_ROLES.SYSTEM_ADMINISTRATOR);
+  const isDeptHead = !isAdmin && roles.includes(SYSTEM_ROLES.DEPARTMENT_HEAD);
+  const isInstructor = !isAdmin && !isDeptHead && roles.includes(SYSTEM_ROLES.INSTRUCTOR);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin && !isDeptHead && !isInstructor) return;
     let active = true;
-    getAdminDashboard()
+
+    const loader = isAdmin
+      ? getAdminDashboard
+      : isDeptHead
+        ? getDepartmentHeadDashboard
+        : getInstructorDashboard;
+
+    loader()
       .then((data) => {
         if (active && data?.notifications) {
           setSystemNotifications(data.notifications);
@@ -32,7 +44,7 @@ export default function AppLayout() {
     return () => {
       active = false;
     };
-  }, [isAdmin]);
+  }, [isAdmin, isDeptHead, isInstructor]);
 
   return (
     <div className="app-shell">

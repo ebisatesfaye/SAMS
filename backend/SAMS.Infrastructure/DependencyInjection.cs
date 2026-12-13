@@ -44,6 +44,8 @@ public static class DependencyInjection
         services.AddScoped<ICollegeRepository, CollegeRepository>();
         services.AddScoped<IDepartmentRepository, DepartmentRepository>();
         services.AddScoped<IAdminDashboardRepository, AdminDashboardRepository>();
+        services.AddScoped<IDepartmentHeadRepository, DepartmentHeadRepository>();
+        services.AddScoped<IInstructorRepository, InstructorRepository>();
         services.AddScoped<IDatabaseHealthChecker, DatabaseHealthChecker>();
 
         services.AddScoped<IHealthService, HealthService>();
@@ -54,6 +56,9 @@ public static class DependencyInjection
         services.AddScoped<IDepartmentService, DepartmentService>();
         services.AddScoped<IDepartmentHeadService, DepartmentHeadService>();
         services.AddScoped<IAdminDashboardService, AdminDashboardService>();
+        services.AddScoped<IAcademicYearService, AcademicYearService>();
+        services.AddScoped<IDepartmentHeadModuleService, DepartmentHeadModuleService>();
+        services.AddScoped<IInstructorModuleService, InstructorModuleService>();
 
         return services;
     }

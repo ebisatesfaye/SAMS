@@ -3,20 +3,38 @@ import { useAuth } from '../../hooks/useAuth';
 import { hasAnyRole, SYSTEM_ROLES } from '../../utils/roles';
 import { NavIcon } from '../common/NavIcons';
 
-const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', icon: 'dashboard', roles: [] },
-  { to: '/users', label: 'User Management', icon: 'users', roles: [SYSTEM_ROLES.SYSTEM_ADMINISTRATOR] },
-  { to: '/roles', label: 'Role Management', icon: 'roles', roles: [SYSTEM_ROLES.SYSTEM_ADMINISTRATOR] },
-  { to: '/colleges', label: 'College Management', icon: 'college', roles: [SYSTEM_ROLES.SYSTEM_ADMINISTRATOR] },
-  { to: '/departments', label: 'Department Management', icon: 'department', roles: [SYSTEM_ROLES.SYSTEM_ADMINISTRATOR] },
-  { to: '/department-heads', label: 'Department Head Assignment', icon: 'head', roles: [SYSTEM_ROLES.SYSTEM_ADMINISTRATOR] },
-  { to: '/academic', label: 'Academic Structure', icon: 'department', roles: [SYSTEM_ROLES.DEPARTMENT_HEAD] },
-  { to: '/students', label: 'Students & Enrollments', icon: 'users', roles: [SYSTEM_ROLES.DEPARTMENT_HEAD] },
-  { to: '/courses', label: 'Courses & Schedules', icon: 'courses', roles: [SYSTEM_ROLES.DEPARTMENT_HEAD, SYSTEM_ROLES.INSTRUCTOR] },
-  { to: '/attendance', label: 'Attendance', icon: 'attendance', roles: [SYSTEM_ROLES.DEPARTMENT_HEAD, SYSTEM_ROLES.INSTRUCTOR] },
-  { to: '/notifications', label: 'Notifications', icon: 'bell', roles: [SYSTEM_ROLES.SYSTEM_ADMINISTRATOR] },
-  { to: '/settings', label: 'Settings', icon: 'settings', roles: [SYSTEM_ROLES.SYSTEM_ADMINISTRATOR] },
-  { to: '/profile', label: 'My Profile', icon: 'profile', roles: [] },
+const ADMIN_ITEMS = [
+  { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { to: '/users', label: 'User Management', icon: 'users' },
+  { to: '/roles', label: 'Role Management', icon: 'roles' },
+  { to: '/colleges', label: 'College Management', icon: 'college' },
+  { to: '/departments', label: 'Department Management', icon: 'department' },
+  { to: '/department-heads', label: 'Department Head Assignment', icon: 'head' },
+  { to: '/notifications', label: 'Notifications', icon: 'bell' },
+  { to: '/settings', label: 'Settings', icon: 'settings' },
+  { to: '/profile', label: 'My Profile', icon: 'profile' },
+];
+
+const DEPT_HEAD_ITEMS = [
+  { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { to: '/dept/academic', label: 'Batches, Sections & Semesters', icon: 'department' },
+  { to: '/dept/students', label: 'Students', icon: 'users' },
+  { to: '/dept/instructors', label: 'Instructors', icon: 'head' },
+  { to: '/dept/courses', label: 'Courses & Offerings', icon: 'courses' },
+  { to: '/dept/attendance', label: 'Attendance & Reports', icon: 'attendance' },
+  { to: '/dept/notifications', label: 'Notifications', icon: 'bell' },
+  { to: '/profile', label: 'Settings & Profile', icon: 'settings' },
+];
+
+const INSTRUCTOR_ITEMS = [
+  { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { to: '/instructor/courses', label: 'My Courses', icon: 'courses' },
+  { to: '/instructor/classes', label: 'My Classes', icon: 'calendar' },
+  { to: '/instructor/attendance', label: 'Attendance', icon: 'attendance' },
+  { to: '/instructor/students', label: 'My Students', icon: 'users' },
+  { to: '/instructor/reports', label: 'Reports', icon: 'chart' },
+  { to: '/instructor/notifications', label: 'Notifications', icon: 'bell' },
+  { to: '/profile', label: 'Settings & Profile', icon: 'settings' },
 ];
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -26,6 +44,13 @@ export default function Sidebar({ isOpen, onClose }) {
   const initials = user?.firstName
     ? `${user.firstName[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase()
     : 'SU';
+
+  let navItems = INSTRUCTOR_ITEMS;
+  if (hasAnyRole(userRoles, [SYSTEM_ROLES.SYSTEM_ADMINISTRATOR])) {
+    navItems = ADMIN_ITEMS;
+  } else if (hasAnyRole(userRoles, [SYSTEM_ROLES.DEPARTMENT_HEAD])) {
+    navItems = DEPT_HEAD_ITEMS;
+  }
 
   return (
     <aside className={`app-sidebar ${isOpen ? 'open' : ''}`} aria-label="Main navigation">
@@ -48,7 +73,7 @@ export default function Sidebar({ isOpen, onClose }) {
         </Link>
 
         <nav className="sidebar-nav">
-          {NAV_ITEMS.filter((item) => hasAnyRole(userRoles, item.roles)).map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

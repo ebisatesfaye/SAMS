@@ -7,7 +7,20 @@ import { NavIcon } from '../common/NavIcons';
 export default function Navbar({ onToggleSidebar, notifications = [] }) {
   const { user } = useAuth();
   const [openNotif, setOpenNotif] = useState(false);
-  const isAdmin = (user?.roles ?? []).includes(SYSTEM_ROLES.SYSTEM_ADMINISTRATOR);
+  const roles = user?.roles ?? [];
+  const isAdmin = roles.includes(SYSTEM_ROLES.SYSTEM_ADMINISTRATOR);
+  const isDeptHead = !isAdmin && roles.includes(SYSTEM_ROLES.DEPARTMENT_HEAD);
+  const isInstructor = !isAdmin && !isDeptHead && roles.includes(SYSTEM_ROLES.INSTRUCTOR);
+  const notificationsRoute = isAdmin
+    ? '/notifications'
+    : isDeptHead
+      ? '/dept/notifications'
+      : '/instructor/notifications';
+  const notificationsTitle = isAdmin
+    ? 'System Alerts'
+    : isDeptHead
+      ? 'Department Alerts'
+      : 'Instructor Alerts';
 
   const formattedDate = new Date().toLocaleDateString('en-US', {
     month: 'short',
@@ -29,13 +42,13 @@ export default function Navbar({ onToggleSidebar, notifications = [] }) {
       </div>
 
       <div className="topbar-right">
-        {isAdmin && (
+        {(isAdmin || isDeptHead || isInstructor) && (
           <div style={{ position: 'relative' }}>
             <button
               type="button"
               className="bell-button"
               onClick={() => setOpenNotif((prev) => !prev)}
-              aria-label="System notifications"
+              aria-label="Notifications"
             >
               <NavIcon name="bell" size={18} />
               {notifications.length > 0 && (
@@ -46,9 +59,11 @@ export default function Navbar({ onToggleSidebar, notifications = [] }) {
             {openNotif && (
               <div className="notif-popover">
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
-                  <strong style={{ fontSize: '0.9rem' }}>System Alerts</strong>
+                  <strong style={{ fontSize: '0.9rem' }}>
+                    {notificationsTitle}
+                  </strong>
                   <Link
-                    to="/notifications"
+                    to={notificationsRoute}
                     onClick={() => setOpenNotif(false)}
                     style={{ fontSize: '0.8rem', color: 'var(--nav-active)', fontWeight: 600 }}
                   >
@@ -57,7 +72,7 @@ export default function Navbar({ onToggleSidebar, notifications = [] }) {
                 </div>
                 {notifications.length === 0 ? (
                   <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                    No active system alerts.
+                    No active alerts.
                   </p>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
