@@ -39,6 +39,8 @@ public sealed class AuthModuleIntegrationTests : IClassFixture<WebApplicationFac
             builder.UseSetting("JwtSettings:SecretKey", TestJwtKey);
             builder.UseSetting("JwtSettings:Issuer", "SAMS.API");
             builder.UseSetting("JwtSettings:Audience", "SAMS.Frontend");
+            builder.UseSetting("SeedAdmin:Email", string.Empty);
+            builder.UseSetting("SeedAdmin:Password", string.Empty);
 
             builder.ConfigureServices(services =>
             {
@@ -457,6 +459,85 @@ public sealed class AuthModuleIntegrationTests : IClassFixture<WebApplicationFac
             Password = "NewInstPass#456"
         });
         Assert.Equal(HttpStatusCode.OK, newPassLogin.StatusCode);
+    }
+
+    [Fact]
+    public async Task SelfProfileUpdate_UpdatesAllowedFieldsAndRejectsInvalidInput()
+    {
+        using var factory = CreateIsolatedFactory(SeedStandardAccounts);
+        using var client = factory.CreateClient();
+
+        var token = await LoginAndGetTokenAsync(client, "inst.swe@haramaya.edu.et", "InstPass#123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var invalidRes = await client.PutAsJsonAsync("/api/auth/me", new UpdateProfileRequestDto
+        {
+            FirstName = "",
+            LastName = "SWE"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidRes.StatusCode);
+
+        var updateRes = await client.PutAsJsonAsync("/api/auth/me", new UpdateProfileRequestDto
+        {
+            FirstName = "Bekele",
+            MiddleName = "T",
+            LastName = "Alemu",
+            PhoneNumber = "+251911223344"
+        });
+        Assert.Equal(HttpStatusCode.OK, updateRes.StatusCode);
+
+        var updated = (await updateRes.Content.ReadFromJsonAsync<ApiResponse<UserDto>>())!.Data!;
+        Assert.Equal("Bekele", updated.FirstName);
+        Assert.Equal("T", updated.MiddleName);
+        Assert.Equal("Alemu", updated.LastName);
+        Assert.Equal("+251911223344", updated.PhoneNumber);
+        Assert.Equal("inst.swe@haramaya.edu.et", updated.Email);
+        Assert.Single(updated.Roles);
+        Assert.NotNull(updated.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task UsersFilteringAndRoleSummary_WorkWithinAuthorizationBoundaries()
+    {
+        using var factory = CreateIsolatedFactory(SeedStandardAccounts);
+        using var adminClient = factory.CreateClient();
+
+        var adminToken = await LoginAndGetTokenAsync(adminClient, "admin@haramaya.edu.et", "AdminPass#123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        // Filter by roleId=3 (Instructor) & isActive=true
+        var activeInstructorsRes = await adminClient.GetAsync("/api/users?roleId=3&isActive=true");
+        Assert.Equal(HttpStatusCode.OK, activeInstructorsRes.StatusCode);
+        var activeInstructors = (await activeInstructorsRes.Content.ReadFromJsonAsync<ApiResponse<List<UserDto>>>())!.Data!;
+        Assert.Equal(2, activeInstructors.Count);
+
+        // Search by email fragment
+        var searchRes = await adminClient.GetAsync("/api/users?search=head.swe");
+        Assert.Equal(HttpStatusCode.OK, searchRes.StatusCode);
+        var searchUsers = (await searchRes.Content.ReadFromJsonAsync<ApiResponse<List<UserDto>>>())!.Data!;
+        Assert.Single(searchUsers);
+        Assert.Equal("head.swe@haramaya.edu.et", searchUsers[0].Email);
+
+        // Role summary for admin
+        var summaryRes = await adminClient.GetAsync("/api/roles/summary");
+        Assert.Equal(HttpStatusCode.OK, summaryRes.StatusCode);
+        var summaries = (await summaryRes.Content.ReadFromJsonAsync<ApiResponse<List<RoleSummaryDto>>>())!.Data!;
+        Assert.Equal(3, summaries.Count);
+
+        var instructorSummary = summaries.Single(s => s.RoleId == 3);
+        Assert.Equal(3, instructorSummary.TotalUsers);
+        Assert.Equal(2, instructorSummary.ActiveUsers);
+
+        // Department Head cannot access /api/roles/summary, and /api/users search stays scoped to dept 1
+        using var headClient = factory.CreateClient();
+        var headToken = await LoginAndGetTokenAsync(headClient, "head.swe@haramaya.edu.et", "HeadPass#123");
+        headClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", headToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await headClient.GetAsync("/api/roles/summary")).StatusCode);
+        var deptSearchRes = await headClient.GetAsync("/api/users?search=inst.cs");
+        Assert.Equal(HttpStatusCode.OK, deptSearchRes.StatusCode);
+        var deptSearchUsers = (await deptSearchRes.Content.ReadFromJsonAsync<ApiResponse<List<UserDto>>>())!.Data!;
+        Assert.Empty(deptSearchUsers);
     }
 }
 

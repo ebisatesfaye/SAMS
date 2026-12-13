@@ -21,6 +21,8 @@ public sealed class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Pr
             builder.UseSetting(
                 "JwtSettings:SecretKey",
                 "TEST_ONLY_INTEGRATION_SIGNING_KEY_AT_LEAST_32_CHARS");
+            builder.UseSetting("SeedAdmin:Email", string.Empty);
+            builder.UseSetting("SeedAdmin:Password", string.Empty);
         });
     }
 

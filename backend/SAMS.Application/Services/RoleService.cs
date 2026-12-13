@@ -35,6 +35,12 @@ public sealed class RoleService : IRoleService
             .ToArray();
     }
 
+    public async Task<IReadOnlyCollection<RoleSummaryDto>> GetRoleSummariesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _roleRepository.GetSummariesAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyCollection<UserRoleDto>> GetUserRolesAsync(
         int userId,
         int? departmentScopeId = null,

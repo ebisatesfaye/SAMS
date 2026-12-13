@@ -106,6 +106,10 @@ public static class ServiceCollectionExtensions
         {
             options.AddPolicy("AdminOnly", policy =>
                 policy.RequireRole(SystemRole.SystemAdministrator));
+            options.AddPolicy("DepartmentHeadOnly", policy =>
+                policy.RequireRole(SystemRole.DepartmentHead));
+            options.AddPolicy("InstructorOnly", policy =>
+                policy.RequireRole(SystemRole.Instructor));
             options.AddPolicy("DepartmentLeadership", policy =>
                 policy.RequireRole(SystemRole.SystemAdministrator, SystemRole.DepartmentHead));
             options.AddPolicy("AcademicStaff", policy =>

@@ -30,9 +30,17 @@ public sealed class UserService : IUserService
 
     public async Task<IReadOnlyCollection<UserDto>> GetAllUsersAsync(
         int? departmentScopeId = null,
+        string? search = null,
+        int? roleId = null,
+        bool? isActive = null,
         CancellationToken cancellationToken = default)
     {
-        var users = await _userRepository.GetAllWithRolesAsync(departmentScopeId, cancellationToken);
+        var users = await _userRepository.GetAllWithRolesAsync(
+            departmentScopeId,
+            search,
+            roleId,
+            isActive,
+            cancellationToken);
         return users.Select(u => u.ToDto()).ToArray();
     }
 

@@ -17,14 +17,12 @@ internal static class ValidationHelpers
         }
     }
 
-    public static void ValidateUserProfileFields(
+    public static void ValidateNameAndPhoneFields(
         List<string> errors,
         string firstName,
         string? middleName,
         string lastName,
-        string email,
-        string? phoneNumber,
-        int? departmentId)
+        string? phoneNumber)
     {
         if (string.IsNullOrWhiteSpace(firstName))
         {
@@ -49,6 +47,23 @@ internal static class ValidationHelpers
             errors.Add("LastName must not exceed 50 characters.");
         }
 
+        if (!string.IsNullOrWhiteSpace(phoneNumber) && phoneNumber.Trim().Length > 20)
+        {
+            errors.Add("PhoneNumber must not exceed 20 characters.");
+        }
+    }
+
+    public static void ValidateUserProfileFields(
+        List<string> errors,
+        string firstName,
+        string? middleName,
+        string lastName,
+        string email,
+        string? phoneNumber,
+        int? departmentId)
+    {
+        ValidateNameAndPhoneFields(errors, firstName, middleName, lastName, phoneNumber);
+
         if (string.IsNullOrWhiteSpace(email))
         {
             errors.Add("Email is required.");
@@ -60,11 +75,6 @@ internal static class ValidationHelpers
         else if (!IsValidEmail(email))
         {
             errors.Add("Email must be a valid email address.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(phoneNumber) && phoneNumber.Trim().Length > 20)
-        {
-            errors.Add("PhoneNumber must not exceed 20 characters.");
         }
 
         if (departmentId.HasValue && departmentId.Value <= 0)

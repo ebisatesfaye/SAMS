@@ -26,10 +26,16 @@ public sealed class UsersController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyCollection<UserDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<UserDto>>>> GetUsers(
-        CancellationToken cancellationToken)
+        [FromQuery] string? search = null,
+        [FromQuery] int? roleId = null,
+        [FromQuery] bool? isActive = null,
+        CancellationToken cancellationToken = default)
     {
         var users = await _userService.GetAllUsersAsync(
             _currentUserService.ResolveDepartmentScopeId(),
+            search,
+            roleId,
+            isActive,
             cancellationToken);
         return Ok(ApiResponse<IReadOnlyCollection<UserDto>>.Ok(users, "Users retrieved successfully."));
     }

@@ -13,6 +13,14 @@ public sealed class ChangePasswordRequestDto
     public string ConfirmPassword { get; init; } = string.Empty;
 }
 
+public sealed class UpdateProfileRequestDto
+{
+    public string FirstName { get; init; } = string.Empty;
+    public string? MiddleName { get; init; }
+    public string LastName { get; init; } = string.Empty;
+    public string? PhoneNumber { get; init; }
+}
+
 public sealed class UserSummaryDto
 {
     public int UserId { get; init; }
