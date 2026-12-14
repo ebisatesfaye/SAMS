@@ -7,6 +7,7 @@ export default function FormField({
   placeholder = '',
   error = '',
   required = false,
+  disabled = false,
   autoComplete,
 }) {
   return (
@@ -24,6 +25,7 @@ export default function FormField({
         onChange={onChange}
         placeholder={placeholder}
         required={required}
+        disabled={disabled}
         autoComplete={autoComplete}
       />
       {error && <span className="form-error">{error}</span>}
