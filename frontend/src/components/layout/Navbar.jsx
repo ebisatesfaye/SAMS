@@ -8,10 +8,12 @@ export default function Navbar({ onToggleSidebar, notifications = [] }) {
   const { user } = useAuth();
   const [openNotif, setOpenNotif] = useState(false);
   const roles = user?.roles ?? [];
-  const isAdmin = roles.includes(SYSTEM_ROLES.SYSTEM_ADMINISTRATOR);
-  const isInstructor = !isAdmin && !roles.includes(SYSTEM_ROLES.DEPARTMENT_HEAD) && roles.includes(SYSTEM_ROLES.INSTRUCTOR);
-  const notificationsRoute = isAdmin ? '/notifications' : '/instructor/notifications';
-  const notificationsTitle = isAdmin ? 'System Alerts' : 'Instructor Alerts';
+  const isInstructor =
+    !roles.includes(SYSTEM_ROLES.SYSTEM_ADMINISTRATOR) &&
+    !roles.includes(SYSTEM_ROLES.DEPARTMENT_HEAD) &&
+    roles.includes(SYSTEM_ROLES.INSTRUCTOR);
+  const notificationsRoute = '/instructor/notifications';
+  const notificationsTitle = 'Instructor Alerts';
 
   const formattedDate = new Date().toLocaleDateString('en-US', {
     month: 'short',
@@ -33,7 +35,7 @@ export default function Navbar({ onToggleSidebar, notifications = [] }) {
       </div>
 
       <div className="topbar-right">
-        {(isAdmin || isInstructor) && (
+        {isInstructor && (
           <div style={{ position: 'relative' }}>
             <button
               type="button"

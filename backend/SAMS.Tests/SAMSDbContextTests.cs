@@ -89,6 +89,55 @@ public sealed class SAMSDbContextTests
     }
 
     [Fact]
+    public async Task SeedReferenceDataAsync_ImportsAndGeneratesDataIdempotently()
+    {
+        var options = new DbContextOptionsBuilder<SAMSDbContext>()
+            .UseInMemoryDatabase($"SAMS_ReferenceSeed_{Guid.NewGuid()}")
+            .Options;
+
+        await using var dbContext = new SAMSDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+
+        await DbSeeder.SeedReferenceDataAsync(dbContext);
+
+        var seededCollege = await dbContext.Colleges
+            .SingleAsync(c => c.CollegeCode == "CCI");
+        var seededDepartment = await dbContext.Departments
+            .SingleAsync(d => d.CollegeId == seededCollege.CollegeId && d.DepartmentCode == "SWE");
+        var departmentCount = await dbContext.Departments.CountAsync();
+        var courseCount = await dbContext.Courses.CountAsync();
+        var studentCount = await dbContext.Students.CountAsync();
+        var seededDepartmentIds = await dbContext.Departments
+            .Select(d => d.DepartmentId)
+            .ToListAsync();
+
+        Assert.True(departmentCount > 0);
+        Assert.Equal(departmentCount * 3, courseCount);
+        Assert.Equal(departmentCount * 10, studentCount);
+        Assert.Contains(
+            await dbContext.Courses.ToListAsync(),
+            course => course.DepartmentId == seededDepartment.DepartmentId &&
+                      course.CourseCode == "SWE101" &&
+                      course.CourseTitle == "Introduction to Software Engineering");
+        Assert.Contains(
+            await dbContext.Students.Include(s => s.Section).ThenInclude(s => s.Batch).ToListAsync(),
+            student => student.StudentNumber.StartsWith("DEMO-") &&
+                       student.Section.Batch.DepartmentId == seededDepartment.DepartmentId);
+        Assert.All(
+            await dbContext.Courses.ToListAsync(),
+            course => Assert.Contains(course.DepartmentId, seededDepartmentIds));
+        Assert.All(
+            await dbContext.Students.Include(s => s.Section).ThenInclude(s => s.Batch).ToListAsync(),
+            student => Assert.Contains(student.Section.Batch.DepartmentId, seededDepartmentIds));
+
+        await DbSeeder.SeedReferenceDataAsync(dbContext);
+
+        Assert.Equal(courseCount, await dbContext.Courses.CountAsync());
+        Assert.Equal(studentCount, await dbContext.Students.CountAsync());
+        Assert.Equal(1, await dbContext.Colleges.CountAsync(c => c.CollegeCode == "CCI"));
+    }
+
+    [Fact]
     public async Task SeedDevelopmentAdminIfConfiguredAsync_CreatesAdminIdempotently()
     {
         var options = new DbContextOptionsBuilder<SAMSDbContext>()

@@ -8,22 +8,24 @@ builder.Services.AddApiServices(builder.Configuration);
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue("SeedData:Enabled", true))
 {
-    var seedEmail = app.Configuration["SeedAdmin:Email"];
-    var seedPassword = app.Configuration["SeedAdmin:Password"];
+    using var scope = app.Services.CreateScope();
+    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DevelopmentSeeder");
+    var dbContext = scope.ServiceProvider.GetRequiredService<SAMSDbContext>();
 
-    if (!string.IsNullOrWhiteSpace(seedEmail) && !string.IsNullOrWhiteSpace(seedPassword))
+    try
     {
-        using var scope = app.Services.CreateScope();
-        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DevAdminSeeder");
-        var dbContext = scope.ServiceProvider.GetRequiredService<SAMSDbContext>();
-        var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
-
-        try
+        if (await dbContext.Database.CanConnectAsync())
         {
-            if (await dbContext.Database.CanConnectAsync())
+            await DbSeeder.SeedReferenceDataAsync(dbContext, app.Lifetime.ApplicationStopping);
+            logger.LogInformation("Development reference data seeded.");
+
+            var seedEmail = app.Configuration["SeedAdmin:Email"];
+            var seedPassword = app.Configuration["SeedAdmin:Password"];
+            if (!string.IsNullOrWhiteSpace(seedEmail) && !string.IsNullOrWhiteSpace(seedPassword))
             {
+                var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
                 var seeded = await DbSeeder.SeedDevelopmentAdminIfConfiguredAsync(
                     dbContext,
                     passwordHasher,
@@ -34,18 +36,18 @@ if (app.Environment.IsDevelopment())
 
                 if (seeded)
                 {
-                    logger.LogInformation("Development System Administrator created for {Email}.", seedEmail.Trim().ToLowerInvariant());
+                    logger.LogInformation("Development System Administrator created.");
                 }
             }
-            else
-            {
-                logger.LogWarning("Skipped development admin seeding because MySQL database is not reachable.");
-            }
         }
-        catch (Exception ex)
+        else
         {
-            logger.LogWarning(ex, "Skipped development admin seeding due to database error.");
+            logger.LogWarning("Skipped development seeding because MySQL database is not reachable.");
         }
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "Development database seeding failed.");
     }
 }
 

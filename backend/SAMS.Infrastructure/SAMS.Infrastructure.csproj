@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\documentation\SeedData.json"
+                      LogicalName="SAMS.Infrastructure.Persistence.SeedData.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\SAMS.Application\SAMS.Application.csproj" />
     <ProjectReference Include="..\SAMS.Core\SAMS.Core.csproj" />
   </ItemGroup>

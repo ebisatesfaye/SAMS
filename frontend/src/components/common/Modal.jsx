@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 
-export default function Modal({ isOpen, title, onClose, children, maxWidth = '720px' }) {
+export default function Modal({ isOpen, open, title, onClose, children, maxWidth = '720px' }) {
+  const visible = Boolean(isOpen ?? open);
+
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!visible) return undefined;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -18,9 +20,9 @@ export default function Modal({ isOpen, title, onClose, children, maxWidth = '72
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [visible, onClose]);
 
-  if (!isOpen) return null;
+  if (!visible) return null;
 
   return (
     <div
