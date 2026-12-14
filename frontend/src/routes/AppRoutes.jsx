@@ -15,7 +15,6 @@ import DeptAcademicPage from '../features/department-head/pages/DeptAcademicPage
 import DeptAttendanceReportsPage from '../features/department-head/pages/DeptAttendanceReportsPage';
 import DeptCoursesOfferingsPage from '../features/department-head/pages/DeptCoursesOfferingsPage';
 import DeptInstructorsPage from '../features/department-head/pages/DeptInstructorsPage';
-import DeptNotificationsPage from '../features/department-head/pages/DeptNotificationsPage';
 import DeptStudentsPage from '../features/department-head/pages/DeptStudentsPage';
 import InstructorAttendancePage from '../features/instructor/pages/InstructorAttendancePage';
 import InstructorClassesPage from '../features/instructor/pages/InstructorClassesPage';
@@ -57,7 +56,6 @@ export default function AppRoutes() {
             <Route path="/dept/instructors" element={<DeptInstructorsPage />} />
             <Route path="/dept/courses" element={<DeptCoursesOfferingsPage />} />
             <Route path="/dept/attendance" element={<DeptAttendanceReportsPage />} />
-            <Route path="/dept/notifications" element={<DeptNotificationsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={[SYSTEM_ROLES.INSTRUCTOR]} />}>

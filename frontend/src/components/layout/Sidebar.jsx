@@ -19,7 +19,6 @@ const DEPT_HEAD_ITEMS = [
   { to: '/dept/instructors', label: 'Instructors', icon: 'head' },
   { to: '/dept/courses', label: 'Courses & Offerings', icon: 'courses' },
   { to: '/dept/attendance', label: 'Attendance & Reports', icon: 'attendance' },
-  { to: '/dept/notifications', label: 'Notifications', icon: 'bell' },
   { to: '/profile', label: 'Settings & Profile', icon: 'settings' },
 ];
 

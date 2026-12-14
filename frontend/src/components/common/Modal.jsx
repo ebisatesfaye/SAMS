@@ -1,44 +1,55 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect } from 'react';
 
-export default function Modal({ open, title, onClose, children }) {
-  const dialogRef = useRef(null);
-  const titleId = useId();
+export default function Modal({ isOpen, open, title, onClose, children, maxWidth = '720px' }) {
+  const visible = Boolean(isOpen ?? open);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
+    if (!visible) return undefined;
 
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        onClose();
+      }
     }
-  }, [open]);
 
-  function closeOnBackdrop(event) {
-    if (event.target === event.currentTarget) onClose();
-  }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [visible, onClose]);
 
-  function closeOnEscape(event) {
-    event.preventDefault();
-    onClose();
-  }
+  if (!visible) return null;
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="modal-dialog"
-      aria-labelledby={titleId}
-      onClick={closeOnBackdrop}
-      onCancel={closeOnEscape}
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
     >
-      <div className="modal-dialog-header">
-        <h2 id={titleId}>{title}</h2>
-        <button type="button" className="modal-close" aria-label="Close dialog" onClick={onClose}>
-          ×
-        </button>
+      <div className="modal-dialog card" style={{ maxWidth }}>
+        <div className="modal-header">
+          <h2>{title}</h2>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Close modal"
+            onClick={onClose}
+          >
+            &times;
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
       </div>
-      {children}
-    </dialog>
+    </div>
   );
 }

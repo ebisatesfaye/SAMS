@@ -4,6 +4,7 @@ import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
 import FormField from '../../../components/common/FormField';
 import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
 import {
@@ -30,6 +31,7 @@ export default function DeptInstructorsPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [filters, setFilters] = useState({ search: '', isActive: '' });
@@ -50,6 +52,24 @@ export default function DeptInstructorsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  function openRegisterForm() {
+    setError('');
+    if (showForm && !editId) {
+      setShowForm(false);
+      return;
+    }
+    setEditId(null);
+    setForm(EMPTY_FORM);
+    setShowForm(true);
+  }
+
+  function closeForm() {
+    setError('');
+    setEditId(null);
+    setForm(EMPTY_FORM);
+    setShowForm(false);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -82,6 +102,7 @@ export default function DeptInstructorsPage() {
       }
       setEditId(null);
       setForm(EMPTY_FORM);
+      setShowForm(false);
       await loadData();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -95,14 +116,21 @@ export default function DeptInstructorsPage() {
       <PageHeader
         title="Department Instructors"
         subtitle="Register instructors (automatically provisioning their Instructor user account) and manage status."
+        action={<Button onClick={openRegisterForm}>Register Instructor</Button>}
       />
 
-      {error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
+      {!showForm && error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-          {editId ? `Edit Instructor #${editId}` : 'Register Instructor'}
-        </h2>
+      <Modal
+        isOpen={showForm}
+        title={editId ? `Edit Instructor #${editId}` : 'Register Instructor'}
+        onClose={closeForm}
+      >
+        {error && (
+          <div style={{ marginBottom: '1rem' }}>
+            <AlertBanner type="error" message={error} onClose={() => setError('')} />
+          </div>
+        )}
         <form onSubmit={handleSubmit}>
           <div className="grid-cards">
             <FormField id="instFirst" label="First Name" value={form.firstName} onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))} required />
@@ -127,14 +155,12 @@ export default function DeptInstructorsPage() {
             <Button type="submit" disabled={submitting}>
               {submitting ? 'Saving...' : editId ? 'Save Instructor' : 'Register Instructor'}
             </Button>
-            {editId && (
-              <Button variant="secondary" onClick={() => { setEditId(null); setForm(EMPTY_FORM); }}>
-                Cancel
-              </Button>
-            )}
+            <Button variant="secondary" onClick={closeForm}>
+              Cancel
+            </Button>
           </div>
         </form>
-      </div>
+      </Modal>
 
       <div className="card">
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
@@ -191,6 +217,7 @@ export default function DeptInstructorsPage() {
                     <Button
                       variant="secondary"
                       onClick={() => {
+                        setError('');
                         setEditId(r.instructorId);
                         setForm({
                           firstName: r.firstName,
@@ -202,6 +229,7 @@ export default function DeptInstructorsPage() {
                           hireDate: r.hireDate ?? '',
                           initialPassword: '',
                         });
+                        setShowForm(true);
                       }}
                     >
                       Edit
