@@ -1,0 +1,140 @@
+{
+  "systemAdmin": {
+    "username": "sysadmin",
+    "email": "sysadmin@haramaya.edu.et",
+    "fullName": "System Administrator"
+  },
+  "colleges": [
+    {
+      "code": "CAES",
+      "name": "College of Agriculture & Environmental Sciences",
+      "description": "Agricultural, environmental, animal, plant, and rural development sciences.",
+      "departments": [
+        { "code": "ABVC", "name": "Agribusiness and Value Chain Management", "headUsername": "head.abvc", "staffId": "HU-HEAD-001" },
+        { "code": "AGEC", "name": "Agricultural Economics", "headUsername": "head.agec", "staffId": "HU-HEAD-002" },
+        { "code": "ANSC", "name": "Animal Sciences", "headUsername": "head.ansc", "staffId": "HU-HEAD-003" },
+        { "code": "REB", "name": "Range Ecology and Biodiversity", "headUsername": "head.reb", "staffId": "HU-HEAD-004" },
+        { "code": "NRM", "name": "Natural Resource Management", "headUsername": "head.nrm", "staffId": "HU-HEAD-005" },
+        { "code": "ENVS", "name": "Environmental Sciences", "headUsername": "head.envs", "staffId": "HU-HEAD-006" },
+        { "code": "RDAE", "name": "Rural Development and Agricultural Extension", "headUsername": "head.rdae", "staffId": "HU-HEAD-007" },
+        { "code": "PLSC", "name": "Plant Sciences", "headUsername": "head.plsc", "staffId": "HU-HEAD-008" }
+      ]
+    },
+    {
+      "code": "CBE",
+      "name": "College of Business & Economics",
+      "description": "Accounting, economics, management, cooperatives, and public administration.",
+      "departments": [
+        { "code": "ACFN", "name": "Accounting and Finance", "headUsername": "head.acfn", "staffId": "HU-HEAD-009" },
+        { "code": "COOP", "name": "Cooperatives", "headUsername": "head.coop", "staffId": "HU-HEAD-010" },
+        { "code": "ECON", "name": "Economics", "headUsername": "head.econ", "staffId": "HU-HEAD-011" },
+        { "code": "MGMT", "name": "Management", "headUsername": "head.mgmt", "staffId": "HU-HEAD-012" },
+        { "code": "PADM", "name": "Public Administration and Development Management", "headUsername": "head.padm", "staffId": "HU-HEAD-013" }
+      ]
+    },
+    {
+      "code": "CCI",
+      "name": "College of Computing & Informatics",
+      "description": "Computing, software engineering, information sciences, and statistics.",
+      "departments": [
+        { "code": "CS", "name": "Computer Science", "headUsername": "head.cs", "staffId": "HU-HEAD-014" },
+        { "code": "IS", "name": "Information Science", "headUsername": "head.is", "staffId": "HU-HEAD-015" },
+        { "code": "INSY", "name": "Information System", "headUsername": "head.insy", "staffId": "HU-HEAD-016" },
+        { "code": "IT", "name": "Information Technology", "headUsername": "head.it", "staffId": "HU-HEAD-017" },
+        { "code": "SWE", "name": "Software Engineering", "headUsername": "head.swe", "staffId": "HU-HEAD-018" },
+        { "code": "STAT", "name": "Statistics", "headUsername": "head.stat", "staffId": "HU-HEAD-019" }
+      ]
+    },
+    {
+      "code": "CEBS",
+      "name": "College of Education & Behavioural Sciences",
+      "description": "Education studies, curriculum, educational planning, psychology, and inclusive education.",
+      "departments": [
+        { "code": "AECD", "name": "Adult Education and Community Development", "headUsername": "head.aecd", "staffId": "HU-HEAD-020" },
+        { "code": "CTPD", "name": "Curriculum and Teachers' Professional Development Studies", "headUsername": "head.ctpd", "staffId": "HU-HEAD-021" },
+        { "code": "EDPM", "name": "Educational Planning and Management", "headUsername": "head.edpm", "staffId": "HU-HEAD-022" },
+        { "code": "PSYC", "name": "Psychology", "headUsername": "head.psyc", "staffId": "HU-HEAD-023" },
+        { "code": "SNIE", "name": "Special Needs and Inclusive Education", "headUsername": "head.snie", "staffId": "HU-HEAD-024" }
+      ]
+    },
+    {
+      "code": "CHMS",
+      "name": "College of Health & Medical Sciences",
+      "description": "Medicine, nursing, pharmacy, laboratory sciences, health informatics, and public health.",
+      "departments": [
+        { "code": "EHS", "name": "Environmental Health Science", "headUsername": "head.ehs", "staffId": "HU-HEAD-025" },
+        { "code": "MLS", "name": "Medical Laboratory Sciences", "headUsername": "head.mls", "staffId": "HU-HEAD-026" },
+        { "code": "MED", "name": "Medicine", "headUsername": "head.med", "staffId": "HU-HEAD-027" },
+        { "code": "PHAR", "name": "Clinical Pharmacy", "headUsername": "head.phar", "staffId": "HU-HEAD-028" },
+        { "code": "HI", "name": "Health Informatics", "headUsername": "head.hi", "staffId": "HU-HEAD-029" },
+        { "code": "PH", "name": "Public Health", "headUsername": "head.ph", "staffId": "HU-HEAD-030" },
+        { "code": "NURS", "name": "Comprehensive Nursing", "headUsername": "head.nurs", "staffId": "HU-HEAD-031" },
+        { "code": "MIDW", "name": "Midwifery", "headUsername": "head.midw", "staffId": "HU-HEAD-032" }
+      ]
+    },
+    {
+      "code": "COL",
+      "name": "College of Law",
+      "description": "Legal education and jurisprudence.",
+      "departments": [
+        { "code": "LAW", "name": "Law (LLB)", "headUsername": "head.law", "staffId": "HU-HEAD-033" }
+      ]
+    },
+    {
+      "code": "CNCS",
+      "name": "College of Natural & Computational Sciences",
+      "description": "Foundational biological, chemical, mathematical, and physical sciences.",
+      "departments": [
+        { "code": "BIOL", "name": "Biology", "headUsername": "head.biol", "staffId": "HU-HEAD-034" },
+        { "code": "MBBT", "name": "Molecular Biology and Biotechnology", "headUsername": "head.mbbt", "staffId": "HU-HEAD-035" },
+        { "code": "CHEM", "name": "Chemistry", "headUsername": "head.chem", "staffId": "HU-HEAD-036" },
+        { "code": "MATH", "name": "Mathematics", "headUsername": "head.math", "staffId": "HU-HEAD-037" },
+        { "code": "PHYS", "name": "Physics", "headUsername": "head.phys", "staffId": "HU-HEAD-038" }
+      ]
+    },
+    {
+      "code": "CSSH",
+      "name": "College of Social Sciences & Humanities",
+      "description": "Languages, communication, geography, urban planning, sociology, and gender studies.",
+      "departments": [
+        { "code": "ENGL", "name": "English Language and Literature", "headUsername": "head.engl", "staffId": "HU-HEAD-039" },
+        { "code": "FREN", "name": "French Language and Literature", "headUsername": "head.fren", "staffId": "HU-HEAD-040" },
+        { "code": "AFOL", "name": "Afaan Oromoo and Literature", "headUsername": "head.afol", "staffId": "HU-HEAD-041" },
+        { "code": "JMC", "name": "Journalism and Mass Communication", "headUsername": "head.jmc", "staffId": "HU-HEAD-042" },
+        { "code": "GEOG", "name": "Geography and Environmental Studies", "headUsername": "head.geog", "staffId": "HU-HEAD-043" },
+        { "code": "URPL", "name": "Urban Planning", "headUsername": "head.urpl", "staffId": "HU-HEAD-044" },
+        { "code": "SOC", "name": "Sociology", "headUsername": "head.soc", "staffId": "HU-HEAD-045" },
+        { "code": "GEND", "name": "Gender and Development", "headUsername": "head.gend", "staffId": "HU-HEAD-046" }
+      ]
+    },
+    {
+      "code": "CVM",
+      "name": "College of Veterinary Medicine",
+      "description": "Veterinary clinical medicine and veterinary laboratory technology.",
+      "departments": [
+        { "code": "DVM", "name": "Veterinary Medicine (DVM)", "headUsername": "head.dvm", "staffId": "HU-HEAD-047" },
+        { "code": "VLT", "name": "BSc in Veterinary Laboratory Technology", "headUsername": "head.vlt", "staffId": "HU-HEAD-048" }
+      ]
+    },
+    {
+      "code": "HIT",
+      "name": "Haramaya Institute Of Technology",
+      "description": "Engineering and applied technology programs.",
+      "departments": [
+        { "code": "AGEN", "name": "Agricultural Engineering", "headUsername": "head.agen", "staffId": "HU-HEAD-049" },
+        { "code": "CHEN", "name": "Chemical Engineering", "headUsername": "head.chen", "staffId": "HU-HEAD-050" },
+        { "code": "CIEN", "name": "Civil Engineering", "headUsername": "head.cien", "staffId": "HU-HEAD-051" },
+        { "code": "ECE", "name": "Electrical and Computer Engineering", "headUsername": "head.ece", "staffId": "HU-HEAD-052" },
+        { "code": "MEEN", "name": "Mechanical Engineering", "headUsername": "head.meen", "staffId": "HU-HEAD-053" }
+      ]
+    },
+    {
+      "code": "SSA",
+      "name": "Sport Science Academy",
+      "description": "Sport sciences and physical education.",
+      "departments": [
+        { "code": "SPSC", "name": "Sport Sciences", "headUsername": "head.spsc", "staffId": "HU-HEAD-054" }
+      ]
+    }
+  ]
+}

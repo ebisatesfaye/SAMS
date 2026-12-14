@@ -4,6 +4,7 @@ import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
 import FormField from '../../../components/common/FormField';
 import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
 import {
@@ -25,6 +26,7 @@ export default function DepartmentsManagementPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [filters, setFilters] = useState({ collegeId: '', search: '', isActive: '' });
 
@@ -49,18 +51,29 @@ export default function DepartmentsManagementPage() {
     loadData();
   }, [loadData]);
 
-  function resetForm() {
+  function closeForm() {
+    setFormOpen(false);
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setError('');
+  }
+
+  function startCreate() {
+    setError('');
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    setFormOpen(true);
   }
 
   function startEdit(dept) {
+    setError('');
     setEditingId(dept.departmentId);
     setForm({
       collegeId: String(dept.collegeId),
       departmentCode: dept.departmentCode ?? '',
       departmentName: dept.departmentName ?? '',
     });
+    setFormOpen(true);
   }
 
   async function handleSubmit(event) {
@@ -80,7 +93,7 @@ export default function DepartmentsManagementPage() {
         await createDepartment(payload);
         showNotification('success', 'Department registered successfully.');
       }
-      resetForm();
+      closeForm();
       await loadData();
     } catch (err) {
       const details = err.errors?.length ? err.errors.join(' ') : err.message;
@@ -111,14 +124,17 @@ export default function DepartmentsManagementPage() {
       <PageHeader
         title="Department Management"
         subtitle="Register departments under colleges and maintain department status."
+        action={<Button onClick={startCreate}>Create Department</Button>}
       />
 
-      {error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
+      {error && !formOpen && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-          {editingId ? `Edit Department #${editingId}` : 'Register New Department'}
-        </h2>
+      <Modal
+        open={formOpen}
+        title={editingId ? `Edit Department #${editingId}` : 'Create Department'}
+        onClose={closeForm}
+      >
+        {error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
         <form onSubmit={handleSubmit}>
           <div className="grid-cards">
             <div className="form-field">
@@ -162,14 +178,12 @@ export default function DepartmentsManagementPage() {
             <Button type="submit" disabled={submitting}>
               {submitting ? 'Saving...' : editingId ? 'Save Changes' : 'Create Department'}
             </Button>
-            {editingId && (
-              <Button variant="secondary" onClick={resetForm}>
-                Cancel Edit
-              </Button>
-            )}
+            <Button variant="secondary" onClick={closeForm} disabled={submitting}>
+              Cancel
+            </Button>
           </div>
         </form>
-      </div>
+      </Modal>
 
       <div className="card">
         <div

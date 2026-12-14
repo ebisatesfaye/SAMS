@@ -139,6 +139,7 @@ After initial setup, start the backend from the repository root with one command
 ./run-backend.sh
 ```
 The script restores/builds as needed and runs the API on `http://localhost:5050`. On Windows, run `dotnet run --project backend/SAMS.API --launch-profile http` from the repository root instead.
+- In the Development environment, startup imports colleges and departments from `documentation/SeedData.json` and creates three demo courses and ten demo students per department, with the required academic year, batch, and section records. Seeding is idempotent, can be disabled with `SeedData:Enabled=false`, and is not run in Production.
 - Swagger UI: `http://localhost:5050/swagger`
 - Health check (verifies API + MySQL connectivity via EF Core): `GET http://localhost:5050/api/health`
 

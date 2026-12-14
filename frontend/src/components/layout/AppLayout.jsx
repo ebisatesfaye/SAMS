@@ -22,14 +22,10 @@ export default function AppLayout() {
   const isInstructor = !isAdmin && !isDeptHead && roles.includes(SYSTEM_ROLES.INSTRUCTOR);
 
   useEffect(() => {
-    if (!isAdmin && !isDeptHead && !isInstructor) return;
+    if (!isDeptHead && !isInstructor) return;
     let active = true;
 
-    const loader = isAdmin
-      ? getAdminDashboard
-      : isDeptHead
-        ? getDepartmentHeadDashboard
-        : getInstructorDashboard;
+    const loader = isDeptHead ? getDepartmentHeadDashboard : getInstructorDashboard;
 
     loader()
       .then((data) => {

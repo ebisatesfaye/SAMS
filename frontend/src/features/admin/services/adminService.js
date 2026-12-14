@@ -5,11 +5,6 @@ export async function getAdminDashboard() {
   return response.data?.data;
 }
 
-export async function getSystemSettings() {
-  const response = await apiClient.get('/admin/settings');
-  return response.data?.data;
-}
-
 export async function getColleges(filters = {}) {
   const params = {};
   if (filters.search?.trim()) params.search = filters.search.trim();

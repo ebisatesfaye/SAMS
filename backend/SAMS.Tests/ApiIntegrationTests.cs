@@ -15,6 +15,7 @@ public sealed class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Pr
     {
         _factory = factory.WithWebHostBuilder(builder =>
         {
+            builder.UseSetting("SeedData:Enabled", "false");
             builder.UseSetting(
                 "ConnectionStrings:DefaultConnection",
                 "Server=localhost;Port=3306;Database=sams_test;User=test_user;Password=test_placeholder;");
