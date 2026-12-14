@@ -6,12 +6,9 @@ import { NavIcon } from '../common/NavIcons';
 const ADMIN_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { to: '/users', label: 'User Management', icon: 'users' },
-  { to: '/roles', label: 'Role Management', icon: 'roles' },
   { to: '/colleges', label: 'College Management', icon: 'college' },
   { to: '/departments', label: 'Department Management', icon: 'department' },
   { to: '/department-heads', label: 'Department Head Assignment', icon: 'head' },
-  { to: '/notifications', label: 'Notifications', icon: 'bell' },
-  { to: '/settings', label: 'Settings', icon: 'settings' },
   { to: '/profile', label: 'My Profile', icon: 'profile' },
 ];
 
@@ -22,7 +19,6 @@ const DEPT_HEAD_ITEMS = [
   { to: '/dept/instructors', label: 'Instructors', icon: 'head' },
   { to: '/dept/courses', label: 'Courses & Offerings', icon: 'courses' },
   { to: '/dept/attendance', label: 'Attendance & Reports', icon: 'attendance' },
-  { to: '/dept/notifications', label: 'Notifications', icon: 'bell' },
   { to: '/profile', label: 'Settings & Profile', icon: 'settings' },
 ];
 

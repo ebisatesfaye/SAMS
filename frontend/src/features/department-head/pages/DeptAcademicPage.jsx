@@ -4,6 +4,7 @@ import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
 import FormField from '../../../components/common/FormField';
 import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
 import {
@@ -31,6 +32,7 @@ export default function DeptAcademicPage() {
   const [semesters, setSemesters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
 
   // Batch form
   const [editBatchId, setEditBatchId] = useState(null);
@@ -88,6 +90,7 @@ export default function DeptAcademicPage() {
       }
       setEditBatchId(null);
       setBatchForm({ academicYearId: '', batchName: '' });
+      setModalOpen(false);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -108,6 +111,7 @@ export default function DeptAcademicPage() {
       }
       setEditSectionId(null);
       setSectionForm({ batchId: '', sectionName: '' });
+      setModalOpen(false);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -133,20 +137,52 @@ export default function DeptAcademicPage() {
       }
       setEditSemesterId(null);
       setSemesterForm({ academicYearId: '', semesterName: '', startDate: '', endDate: '' });
+      setModalOpen(false);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
     }
   }
 
+  function openCreateModal() {
+    setError('');
+    setEditBatchId(null);
+    setBatchForm({ academicYearId: '', batchName: '' });
+    setEditSectionId(null);
+    setSectionForm({ batchId: '', sectionName: '' });
+    setEditSemesterId(null);
+    setSemesterForm({ academicYearId: '', semesterName: '', startDate: '', endDate: '' });
+    setModalOpen(true);
+  }
+
+  function closeModal() {
+    setError('');
+    setEditBatchId(null);
+    setBatchForm({ academicYearId: '', batchName: '' });
+    setEditSectionId(null);
+    setSectionForm({ batchId: '', sectionName: '' });
+    setEditSemesterId(null);
+    setSemesterForm({ academicYearId: '', semesterName: '', startDate: '', endDate: '' });
+    setModalOpen(false);
+  }
+
+  function switchTab(nextTab) {
+    closeModal();
+    setTab(nextTab);
+  }
+
+  const createButtonLabel =
+    tab === 'batches' ? 'Create Batch' : tab === 'sections' ? 'Create Section' : 'Create Semester';
+
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <PageHeader
         title="Batches, Sections & Semesters"
         subtitle="Organize intake batches, class sections, and academic semesters within your department."
+        action={<Button onClick={openCreateModal}>{createButtonLabel}</Button>}
       />
 
-      {error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
+      {!modalOpen && error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
 
       {years.length === 0 && !loading && (
         <AlertBanner
@@ -156,13 +192,13 @@ export default function DeptAcademicPage() {
       )}
 
       <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-        <Button variant={tab === 'batches' ? 'primary' : 'secondary'} onClick={() => setTab('batches')}>
+        <Button variant={tab === 'batches' ? 'primary' : 'secondary'} onClick={() => switchTab('batches')}>
           Batches ({batches.length})
         </Button>
-        <Button variant={tab === 'sections' ? 'primary' : 'secondary'} onClick={() => setTab('sections')}>
+        <Button variant={tab === 'sections' ? 'primary' : 'secondary'} onClick={() => switchTab('sections')}>
           Sections ({sections.length})
         </Button>
-        <Button variant={tab === 'semesters' ? 'primary' : 'secondary'} onClick={() => setTab('semesters')}>
+        <Button variant={tab === 'semesters' ? 'primary' : 'secondary'} onClick={() => switchTab('semesters')}>
           Semesters ({semesters.length})
         </Button>
       </div>
@@ -173,10 +209,16 @@ export default function DeptAcademicPage() {
         <>
           {tab === 'batches' && (
             <>
-              <div className="card">
-                <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-                  {editBatchId ? `Edit Batch #${editBatchId}` : 'Create Batch'}
-                </h2>
+              <Modal
+                isOpen={modalOpen}
+                title={editBatchId ? `Edit Batch #${editBatchId}` : 'Create Batch'}
+                onClose={closeModal}
+              >
+                {error && (
+                  <div style={{ marginBottom: '1rem' }}>
+                    <AlertBanner type="error" message={error} onClose={() => setError('')} />
+                  </div>
+                )}
                 <form onSubmit={handleBatchSubmit}>
                   <div className="grid-cards">
                     <div className="form-field">
@@ -206,14 +248,12 @@ export default function DeptAcademicPage() {
                   </div>
                   <div style={{ display: 'flex', gap: '0.6rem' }}>
                     <Button type="submit">{editBatchId ? 'Save Batch' : 'Create Batch'}</Button>
-                    {editBatchId && (
-                      <Button variant="secondary" onClick={() => { setEditBatchId(null); setBatchForm({ academicYearId: '', batchName: '' }); }}>
-                        Cancel
-                      </Button>
-                    )}
+                    <Button variant="secondary" onClick={closeModal}>
+                      Cancel
+                    </Button>
                   </div>
                 </form>
-              </div>
+              </Modal>
 
               <div className="card">
                 <DataTable
@@ -237,7 +277,15 @@ export default function DeptAcademicPage() {
                       header: 'Actions',
                       render: (r) => (
                         <div style={{ display: 'flex', gap: '0.45rem' }}>
-                          <Button variant="secondary" onClick={() => { setEditBatchId(r.batchId); setBatchForm({ academicYearId: String(r.academicYearId), batchName: r.batchName }); }}>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setError('');
+                              setEditBatchId(r.batchId);
+                              setBatchForm({ academicYearId: String(r.academicYearId), batchName: r.batchName });
+                              setModalOpen(true);
+                            }}
+                          >
                             Edit
                           </Button>
                           <Button variant="secondary" onClick={async () => { await toggleBatchActive(r.batchId, !r.isActive); await loadAll(); }}>
@@ -255,10 +303,16 @@ export default function DeptAcademicPage() {
 
           {tab === 'sections' && (
             <>
-              <div className="card">
-                <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-                  {editSectionId ? `Edit Section #${editSectionId}` : 'Create Section'}
-                </h2>
+              <Modal
+                isOpen={modalOpen}
+                title={editSectionId ? `Edit Section #${editSectionId}` : 'Create Section'}
+                onClose={closeModal}
+              >
+                {error && (
+                  <div style={{ marginBottom: '1rem' }}>
+                    <AlertBanner type="error" message={error} onClose={() => setError('')} />
+                  </div>
+                )}
                 <form onSubmit={handleSectionSubmit}>
                   <div className="grid-cards">
                     <div className="form-field">
@@ -288,14 +342,12 @@ export default function DeptAcademicPage() {
                   </div>
                   <div style={{ display: 'flex', gap: '0.6rem' }}>
                     <Button type="submit">{editSectionId ? 'Save Section' : 'Create Section'}</Button>
-                    {editSectionId && (
-                      <Button variant="secondary" onClick={() => { setEditSectionId(null); setSectionForm({ batchId: '', sectionName: '' }); }}>
-                        Cancel
-                      </Button>
-                    )}
+                    <Button variant="secondary" onClick={closeModal}>
+                      Cancel
+                    </Button>
                   </div>
                 </form>
-              </div>
+              </Modal>
 
               <div className="card">
                 <DataTable
@@ -320,7 +372,15 @@ export default function DeptAcademicPage() {
                       header: 'Actions',
                       render: (r) => (
                         <div style={{ display: 'flex', gap: '0.45rem' }}>
-                          <Button variant="secondary" onClick={() => { setEditSectionId(r.sectionId); setSectionForm({ batchId: String(r.batchId), sectionName: r.sectionName }); }}>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setError('');
+                              setEditSectionId(r.sectionId);
+                              setSectionForm({ batchId: String(r.batchId), sectionName: r.sectionName });
+                              setModalOpen(true);
+                            }}
+                          >
                             Edit
                           </Button>
                           <Button variant="secondary" onClick={async () => { await toggleSectionActive(r.sectionId, !r.isActive); await loadAll(); }}>
@@ -338,10 +398,16 @@ export default function DeptAcademicPage() {
 
           {tab === 'semesters' && (
             <>
-              <div className="card">
-                <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-                  {editSemesterId ? `Edit Semester #${editSemesterId}` : 'Create Semester'}
-                </h2>
+              <Modal
+                isOpen={modalOpen}
+                title={editSemesterId ? `Edit Semester #${editSemesterId}` : 'Create Semester'}
+                onClose={closeModal}
+              >
+                {error && (
+                  <div style={{ marginBottom: '1rem' }}>
+                    <AlertBanner type="error" message={error} onClose={() => setError('')} />
+                  </div>
+                )}
                 <form onSubmit={handleSemesterSubmit}>
                   <div className="grid-cards">
                     <div className="form-field">
@@ -387,14 +453,12 @@ export default function DeptAcademicPage() {
                   </div>
                   <div style={{ display: 'flex', gap: '0.6rem' }}>
                     <Button type="submit">{editSemesterId ? 'Save Semester' : 'Create Semester'}</Button>
-                    {editSemesterId && (
-                      <Button variant="secondary" onClick={() => { setEditSemesterId(null); setSemesterForm({ academicYearId: '', semesterName: '', startDate: '', endDate: '' }); }}>
-                        Cancel
-                      </Button>
-                    )}
+                    <Button variant="secondary" onClick={closeModal}>
+                      Cancel
+                    </Button>
                   </div>
                 </form>
-              </div>
+              </Modal>
 
               <div className="card">
                 <DataTable
@@ -419,7 +483,15 @@ export default function DeptAcademicPage() {
                       header: 'Actions',
                       render: (r) => (
                         <div style={{ display: 'flex', gap: '0.45rem' }}>
-                          <Button variant="secondary" onClick={() => { setEditSemesterId(r.semesterId); setSemesterForm({ academicYearId: String(r.academicYearId), semesterName: r.semesterName, startDate: r.startDate, endDate: r.endDate }); }}>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setError('');
+                              setEditSemesterId(r.semesterId);
+                              setSemesterForm({ academicYearId: String(r.academicYearId), semesterName: r.semesterName, startDate: r.startDate, endDate: r.endDate });
+                              setModalOpen(true);
+                            }}
+                          >
                             Edit
                           </Button>
                           <Button variant="secondary" onClick={async () => { await toggleSemesterActive(r.semesterId, !r.isActive); await loadAll(); }}>

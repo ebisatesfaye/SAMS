@@ -4,6 +4,7 @@ import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
 import FormField from '../../../components/common/FormField';
 import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
 import {
@@ -35,6 +36,7 @@ export default function DeptStudentsPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [activeForm, setActiveForm] = useState(null);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [filters, setFilters] = useState({ batchId: '', sectionId: '', search: '', isActive: '' });
@@ -67,6 +69,35 @@ export default function DeptStudentsPage() {
     loadData();
   }, [loadData]);
 
+  function openRegisterForm() {
+    setError('');
+    if (activeForm === 'register' && !editId) {
+      setActiveForm(null);
+      return;
+    }
+    setEditId(null);
+    setForm(EMPTY_FORM);
+    setActiveForm('register');
+  }
+
+  function closeRegisterForm() {
+    setError('');
+    setEditId(null);
+    setForm(EMPTY_FORM);
+    setActiveForm(null);
+  }
+
+  function openImportForm() {
+    setError('');
+    if (activeForm === 'import') {
+      setActiveForm(null);
+      return;
+    }
+    setEditId(null);
+    setForm(EMPTY_FORM);
+    setActiveForm('import');
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -90,6 +121,7 @@ export default function DeptStudentsPage() {
       }
       setEditId(null);
       setForm(EMPTY_FORM);
+      setActiveForm(null);
       await loadData();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -147,6 +179,7 @@ export default function DeptStudentsPage() {
       });
       showNotification('success', `Imported ${result.importedCount} student(s) successfully.`);
       setBulkCsvText('');
+      setActiveForm(null);
       await loadData();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -160,14 +193,30 @@ export default function DeptStudentsPage() {
       <PageHeader
         title="Student Management"
         subtitle="Register students individually or via CSV upload, manage section assignments, and update status."
+        action={(
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+            <Button onClick={openRegisterForm}>
+              Register Student
+            </Button>
+            <Button variant="secondary" onClick={openImportForm}>
+              Import Students
+            </Button>
+          </div>
+        )}
       />
 
-      {error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
+      {!activeForm && error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-          {editId ? `Edit Student #${editId}` : 'Register Student'}
-        </h2>
+      <Modal
+        isOpen={activeForm === 'register'}
+        title={editId ? `Edit Student #${editId}` : 'Register Student'}
+        onClose={closeRegisterForm}
+      >
+        {error && (
+          <div style={{ marginBottom: '1rem' }}>
+            <AlertBanner type="error" message={error} onClose={() => setError('')} />
+          </div>
+        )}
         <form onSubmit={handleSubmit}>
           <div className="grid-cards">
             <FormField
@@ -227,17 +276,23 @@ export default function DeptStudentsPage() {
             <Button type="submit" disabled={submitting}>
               {submitting ? 'Saving...' : editId ? 'Save Student' : 'Register Student'}
             </Button>
-            {editId && (
-              <Button variant="secondary" onClick={() => { setEditId(null); setForm(EMPTY_FORM); }}>
-                Cancel
-              </Button>
-            )}
+            <Button variant="secondary" onClick={closeRegisterForm}>
+              Cancel
+            </Button>
           </div>
         </form>
-      </div>
+      </Modal>
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>Bulk CSV Import</h2>
+      <Modal
+        isOpen={activeForm === 'import'}
+        title="Bulk CSV Import"
+        onClose={() => { setError(''); setActiveForm(null); }}
+      >
+        {error && (
+          <div style={{ marginBottom: '1rem' }}>
+            <AlertBanner type="error" message={error} onClose={() => setError('')} />
+          </div>
+        )}
         <p style={{ marginTop: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
           Format per line: <code>StudentNumber,FirstName,MiddleName,LastName,YYYY-MM-DD</code>
         </p>
@@ -274,11 +329,16 @@ export default function DeptStudentsPage() {
               placeholder={'UGR/0101/18,Hanna,T,Tesfaye,2025-09-15\nUGR/0102/18,Beka,,Chala,2025-09-15'}
             />
           </div>
-          <Button type="submit" disabled={importing}>
-            {importing ? 'Importing...' : 'Import Students'}
-          </Button>
+          <div style={{ display: 'flex', gap: '0.6rem' }}>
+            <Button type="submit" disabled={importing}>
+              {importing ? 'Importing...' : 'Import Students'}
+            </Button>
+            <Button variant="secondary" onClick={() => { setError(''); setActiveForm(null); }}>
+              Cancel
+            </Button>
+          </div>
         </form>
-      </div>
+      </Modal>
 
       <div className="card">
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
@@ -356,6 +416,7 @@ export default function DeptStudentsPage() {
                     <Button
                       variant="secondary"
                       onClick={() => {
+                        setError('');
                         setEditId(r.studentId);
                         setForm({
                           studentNumber: r.studentNumber,
@@ -365,6 +426,7 @@ export default function DeptStudentsPage() {
                           sectionId: String(r.sectionId),
                           enrollmentDate: r.enrollmentDate,
                         });
+                        setActiveForm('register');
                       }}
                     >
                       Edit

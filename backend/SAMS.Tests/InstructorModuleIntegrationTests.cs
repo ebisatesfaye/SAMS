@@ -32,6 +32,7 @@ public sealed class InstructorModuleIntegrationTests : IClassFixture<WebApplicat
         var dbName = $"SAMS_Instructor_{Guid.NewGuid()}";
         var factory = _baseFactory.WithWebHostBuilder(builder =>
         {
+            builder.UseSetting("SeedData:Enabled", "false");
             builder.UseSetting(
                 "ConnectionStrings:DefaultConnection",
                 "Server=localhost;Port=3306;Database=sams_test;User=test_user;Password=test_placeholder;");

@@ -175,9 +175,6 @@ export default function DashboardPage() {
                 </span>
                 <h2 style={{ margin: 0, fontSize: '1.08rem' }}>Recent Activities</h2>
               </div>
-              <Link to="/dept/notifications" style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--nav-active)' }}>
-                View All →
-              </Link>
             </div>
 
             <DataTable
@@ -559,12 +556,6 @@ export default function DashboardPage() {
               </span>
               <h2 style={{ margin: 0, fontSize: '1.08rem' }}>Recent Activities</h2>
             </div>
-            <Link
-              to="/notifications"
-              style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--nav-active)' }}
-            >
-              View All →
-            </Link>
           </div>
 
           <DataTable
