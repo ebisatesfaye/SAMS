@@ -4,6 +4,7 @@ import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
 import FormField from '../../../components/common/FormField';
 import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
 import {
@@ -38,6 +39,7 @@ export default function DeptCoursesOfferingsPage() {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
 
   // Course form
   const [editCourseId, setEditCourseId] = useState(null);
@@ -113,6 +115,7 @@ export default function DeptCoursesOfferingsPage() {
       }
       setEditCourseId(null);
       setCourseForm({ courseCode: '', courseTitle: '', creditHours: '3' });
+      setModalOpen(false);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -138,6 +141,7 @@ export default function DeptCoursesOfferingsPage() {
       }
       setEditOfferingId(null);
       setOfferingForm({ courseId: '', semesterId: '', sectionId: '', offeringCode: '' });
+      setModalOpen(false);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -189,20 +193,48 @@ export default function DeptCoursesOfferingsPage() {
     }
   }
 
+  function openCreateModal() {
+    setError('');
+    setEditCourseId(null);
+    setCourseForm({ courseCode: '', courseTitle: '', creditHours: '3' });
+    setEditOfferingId(null);
+    setOfferingForm({ courseId: '', semesterId: '', sectionId: '', offeringCode: '' });
+    setModalOpen(true);
+  }
+
+  function closeModal() {
+    setError('');
+    setEditCourseId(null);
+    setCourseForm({ courseCode: '', courseTitle: '', creditHours: '3' });
+    setEditOfferingId(null);
+    setOfferingForm({ courseId: '', semesterId: '', sectionId: '', offeringCode: '' });
+    setModalOpen(false);
+  }
+
+  function switchTab(nextTab) {
+    closeModal();
+    setTab(nextTab);
+  }
+
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <PageHeader
         title="Courses, Offerings & Enrollments"
         subtitle="Manage department courses, create course offerings, assign instructors, and enroll students."
+        action={(
+          <Button onClick={openCreateModal}>
+            {tab === 'courses' ? 'Register Course' : 'Create Course Offering'}
+          </Button>
+        )}
       />
 
-      {error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
+      {!modalOpen && error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
 
       <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-        <Button variant={tab === 'offerings' ? 'primary' : 'secondary'} onClick={() => setTab('offerings')}>
+        <Button variant={tab === 'offerings' ? 'primary' : 'secondary'} onClick={() => switchTab('offerings')}>
           Course Offerings ({offerings.length})
         </Button>
-        <Button variant={tab === 'courses' ? 'primary' : 'secondary'} onClick={() => setTab('courses')}>
+        <Button variant={tab === 'courses' ? 'primary' : 'secondary'} onClick={() => switchTab('courses')}>
           Courses Catalog ({courses.length})
         </Button>
       </div>
@@ -211,10 +243,16 @@ export default function DeptCoursesOfferingsPage() {
         <LoadingSpinner label="Loading courses and offerings..." />
       ) : tab === 'courses' ? (
         <>
-          <div className="card">
-            <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-              {editCourseId ? `Edit Course #${editCourseId}` : 'Register Course'}
-            </h2>
+          <Modal
+            isOpen={modalOpen}
+            title={editCourseId ? `Edit Course #${editCourseId}` : 'Register Course'}
+            onClose={closeModal}
+          >
+            {error && (
+              <div style={{ marginBottom: '1rem' }}>
+                <AlertBanner type="error" message={error} onClose={() => setError('')} />
+              </div>
+            )}
             <form onSubmit={handleCourseSubmit}>
               <div className="grid-cards">
                 <FormField id="courseCode" label="Course Code" value={courseForm.courseCode} onChange={(e) => setCourseForm((p) => ({ ...p, courseCode: e.target.value }))} placeholder="e.g. SEng3012" required />
@@ -223,14 +261,12 @@ export default function DeptCoursesOfferingsPage() {
               </div>
               <div style={{ display: 'flex', gap: '0.6rem' }}>
                 <Button type="submit">{editCourseId ? 'Save Course' : 'Create Course'}</Button>
-                {editCourseId && (
-                  <Button variant="secondary" onClick={() => { setEditCourseId(null); setCourseForm({ courseCode: '', courseTitle: '', creditHours: '3' }); }}>
-                    Cancel
-                  </Button>
-                )}
+                <Button variant="secondary" onClick={closeModal}>
+                  Cancel
+                </Button>
               </div>
             </form>
-          </div>
+          </Modal>
 
           <div className="card">
             <DataTable
@@ -255,7 +291,15 @@ export default function DeptCoursesOfferingsPage() {
                   header: 'Actions',
                   render: (r) => (
                     <div style={{ display: 'flex', gap: '0.45rem' }}>
-                      <Button variant="secondary" onClick={() => { setEditCourseId(r.courseId); setCourseForm({ courseCode: r.courseCode, courseTitle: r.courseTitle, creditHours: String(r.creditHours) }); }}>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setError('');
+                          setEditCourseId(r.courseId);
+                          setCourseForm({ courseCode: r.courseCode, courseTitle: r.courseTitle, creditHours: String(r.creditHours) });
+                          setModalOpen(true);
+                        }}
+                      >
                         Edit
                       </Button>
                       <Button variant="secondary" onClick={async () => { await toggleCourseActive(r.courseId, !r.isActive); await loadAll(); }}>
@@ -271,10 +315,16 @@ export default function DeptCoursesOfferingsPage() {
         </>
       ) : (
         <>
-          <div className="card">
-            <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-              {editOfferingId ? `Edit Course Offering #${editOfferingId}` : 'Create Course Offering'}
-            </h2>
+          <Modal
+            isOpen={modalOpen}
+            title={editOfferingId ? `Edit Course Offering #${editOfferingId}` : 'Create Course Offering'}
+            onClose={closeModal}
+          >
+            {error && (
+              <div style={{ marginBottom: '1rem' }}>
+                <AlertBanner type="error" message={error} onClose={() => setError('')} />
+              </div>
+            )}
             <form onSubmit={handleOfferingSubmit}>
               <div className="grid-cards">
                 <div className="form-field">
@@ -308,14 +358,12 @@ export default function DeptCoursesOfferingsPage() {
               </div>
               <div style={{ display: 'flex', gap: '0.6rem' }}>
                 <Button type="submit">{editOfferingId ? 'Save Offering' : 'Create Offering'}</Button>
-                {editOfferingId && (
-                  <Button variant="secondary" onClick={() => { setEditOfferingId(null); setOfferingForm({ courseId: '', semesterId: '', sectionId: '', offeringCode: '' }); }}>
-                    Cancel
-                  </Button>
-                )}
+                <Button variant="secondary" onClick={closeModal}>
+                  Cancel
+                </Button>
               </div>
             </form>
-          </div>
+          </Modal>
 
           <div className="card">
             <DataTable
@@ -343,7 +391,15 @@ export default function DeptCoursesOfferingsPage() {
                       <Button variant="primary" onClick={() => openOfferingDetails(r)}>
                         Assign & Enroll
                       </Button>
-                      <Button variant="secondary" onClick={() => { setEditOfferingId(r.courseOfferingId); setOfferingForm({ courseId: String(r.courseId), semesterId: String(r.semesterId), sectionId: String(r.sectionId), offeringCode: r.offeringCode }); }}>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setError('');
+                          setEditOfferingId(r.courseOfferingId);
+                          setOfferingForm({ courseId: String(r.courseId), semesterId: String(r.semesterId), sectionId: String(r.sectionId), offeringCode: r.offeringCode });
+                          setModalOpen(true);
+                        }}
+                      >
                         Edit
                       </Button>
                       <Button variant="secondary" onClick={async () => { await toggleCourseOfferingActive(r.courseOfferingId, !r.isActive); await loadAll(); }}>
