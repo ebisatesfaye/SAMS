@@ -35,6 +35,7 @@ export default function DeptStudentsPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [activeForm, setActiveForm] = useState(null);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [filters, setFilters] = useState({ batchId: '', sectionId: '', search: '', isActive: '' });
@@ -67,6 +68,34 @@ export default function DeptStudentsPage() {
     loadData();
   }, [loadData]);
 
+  function openRegisterForm() {
+    setError('');
+    if (activeForm === 'register' && !editId) {
+      setActiveForm(null);
+      return;
+    }
+    setEditId(null);
+    setForm(EMPTY_FORM);
+    setActiveForm('register');
+  }
+
+  function closeRegisterForm() {
+    setEditId(null);
+    setForm(EMPTY_FORM);
+    setActiveForm(null);
+  }
+
+  function openImportForm() {
+    setError('');
+    if (activeForm === 'import') {
+      setActiveForm(null);
+      return;
+    }
+    setEditId(null);
+    setForm(EMPTY_FORM);
+    setActiveForm('import');
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -90,6 +119,7 @@ export default function DeptStudentsPage() {
       }
       setEditId(null);
       setForm(EMPTY_FORM);
+      setActiveForm(null);
       await loadData();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -147,6 +177,7 @@ export default function DeptStudentsPage() {
       });
       showNotification('success', `Imported ${result.importedCount} student(s) successfully.`);
       setBulkCsvText('');
+      setActiveForm(null);
       await loadData();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -160,125 +191,142 @@ export default function DeptStudentsPage() {
       <PageHeader
         title="Student Management"
         subtitle="Register students individually or via CSV upload, manage section assignments, and update status."
+        action={(
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+            <Button onClick={openRegisterForm}>
+              Register Student
+            </Button>
+            <Button variant="secondary" onClick={openImportForm}>
+              Import Students
+            </Button>
+          </div>
+        )}
       />
 
       {error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
-          {editId ? `Edit Student #${editId}` : 'Register Student'}
-        </h2>
-        <form onSubmit={handleSubmit}>
-          <div className="grid-cards">
-            <FormField
-              id="studentNumber"
-              label="Student ID / Number"
-              value={form.studentNumber}
-              onChange={(e) => setForm((p) => ({ ...p, studentNumber: e.target.value }))}
-              placeholder="e.g. UGR/0012/18"
-              required
-            />
-            <FormField
-              id="stuFirst"
-              label="First Name"
-              value={form.firstName}
-              onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))}
-              required
-            />
-            <FormField
-              id="stuMiddle"
-              label="Middle Name"
-              value={form.middleName}
-              onChange={(e) => setForm((p) => ({ ...p, middleName: e.target.value }))}
-            />
-            <FormField
-              id="stuLast"
-              label="Last Name"
-              value={form.lastName}
-              onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))}
-              required
-            />
-            <div className="form-field">
-              <label htmlFor="stuSection">Section *</label>
-              <select
-                id="stuSection"
-                value={form.sectionId}
-                onChange={(e) => setForm((p) => ({ ...p, sectionId: e.target.value }))}
+      {activeForm === 'register' && (
+        <div className="card">
+          <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>
+            {editId ? `Edit Student #${editId}` : 'Register Student'}
+          </h2>
+          <form onSubmit={handleSubmit}>
+            <div className="grid-cards">
+              <FormField
+                id="studentNumber"
+                label="Student ID / Number"
+                value={form.studentNumber}
+                onChange={(e) => setForm((p) => ({ ...p, studentNumber: e.target.value }))}
+                placeholder="e.g. UGR/0012/18"
                 required
-              >
-                <option value="">Select Section...</option>
-                {sections.filter((s) => s.isActive || String(s.sectionId) === form.sectionId).map((s) => (
-                  <option key={s.sectionId} value={s.sectionId}>
-                    {s.batchName} — {s.sectionName}
-                  </option>
-                ))}
-              </select>
+              />
+              <FormField
+                id="stuFirst"
+                label="First Name"
+                value={form.firstName}
+                onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))}
+                required
+              />
+              <FormField
+                id="stuMiddle"
+                label="Middle Name"
+                value={form.middleName}
+                onChange={(e) => setForm((p) => ({ ...p, middleName: e.target.value }))}
+              />
+              <FormField
+                id="stuLast"
+                label="Last Name"
+                value={form.lastName}
+                onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))}
+                required
+              />
+              <div className="form-field">
+                <label htmlFor="stuSection">Section *</label>
+                <select
+                  id="stuSection"
+                  value={form.sectionId}
+                  onChange={(e) => setForm((p) => ({ ...p, sectionId: e.target.value }))}
+                  required
+                >
+                  <option value="">Select Section...</option>
+                  {sections.filter((s) => s.isActive || String(s.sectionId) === form.sectionId).map((s) => (
+                    <option key={s.sectionId} value={s.sectionId}>
+                      {s.batchName} — {s.sectionName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <FormField
+                id="stuDate"
+                label="Enrollment Date"
+                type="date"
+                value={form.enrollmentDate}
+                onChange={(e) => setForm((p) => ({ ...p, enrollmentDate: e.target.value }))}
+                required
+              />
             </div>
-            <FormField
-              id="stuDate"
-              label="Enrollment Date"
-              type="date"
-              value={form.enrollmentDate}
-              onChange={(e) => setForm((p) => ({ ...p, enrollmentDate: e.target.value }))}
-              required
-            />
-          </div>
-          <div style={{ display: 'flex', gap: '0.6rem' }}>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Saving...' : editId ? 'Save Student' : 'Register Student'}
-            </Button>
-            {editId && (
-              <Button variant="secondary" onClick={() => { setEditId(null); setForm(EMPTY_FORM); }}>
+            <div style={{ display: 'flex', gap: '0.6rem' }}>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? 'Saving...' : editId ? 'Save Student' : 'Register Student'}
+              </Button>
+              <Button variant="secondary" onClick={closeRegisterForm}>
                 Cancel
               </Button>
-            )}
-          </div>
-        </form>
-      </div>
+            </div>
+          </form>
+        </div>
+      )}
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>Bulk CSV Import</h2>
-        <p style={{ marginTop: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-          Format per line: <code>StudentNumber,FirstName,MiddleName,LastName,YYYY-MM-DD</code>
-        </p>
-        <form onSubmit={handleBulkImport}>
-          <div className="grid-cards">
-            <div className="form-field">
-              <label htmlFor="bulkSection">Target Section *</label>
-              <select
-                id="bulkSection"
-                value={bulkSectionId}
-                onChange={(e) => setBulkSectionId(e.target.value)}
-                required
-              >
-                <option value="">Select Section...</option>
-                {sections.filter((s) => s.isActive).map((s) => (
-                  <option key={s.sectionId} value={s.sectionId}>
-                    {s.batchName} — {s.sectionName}
-                  </option>
-                ))}
-              </select>
+      {activeForm === 'import' && (
+        <div className="card">
+          <h2 style={{ marginTop: 0, fontSize: '1.06rem' }}>Bulk CSV Import</h2>
+          <p style={{ marginTop: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+            Format per line: <code>StudentNumber,FirstName,MiddleName,LastName,YYYY-MM-DD</code>
+          </p>
+          <form onSubmit={handleBulkImport}>
+            <div className="grid-cards">
+              <div className="form-field">
+                <label htmlFor="bulkSection">Target Section *</label>
+                <select
+                  id="bulkSection"
+                  value={bulkSectionId}
+                  onChange={(e) => setBulkSectionId(e.target.value)}
+                  required
+                >
+                  <option value="">Select Section...</option>
+                  {sections.filter((s) => s.isActive).map((s) => (
+                    <option key={s.sectionId} value={s.sectionId}>
+                      {s.batchName} — {s.sectionName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-field">
+                <label htmlFor="csvFile">Upload CSV File (optional)</label>
+                <input id="csvFile" type="file" accept=".csv,.txt" onChange={handleCsvFile} />
+              </div>
             </div>
             <div className="form-field">
-              <label htmlFor="csvFile">Upload CSV File (optional)</label>
-              <input id="csvFile" type="file" accept=".csv,.txt" onChange={handleCsvFile} />
+              <label htmlFor="csvRows">Student Rows</label>
+              <textarea
+                id="csvRows"
+                rows={4}
+                value={bulkCsvText}
+                onChange={(e) => setBulkCsvText(e.target.value)}
+                placeholder={'UGR/0101/18,Hanna,T,Tesfaye,2025-09-15\nUGR/0102/18,Beka,,Chala,2025-09-15'}
+              />
             </div>
-          </div>
-          <div className="form-field">
-            <label htmlFor="csvRows">Student Rows</label>
-            <textarea
-              id="csvRows"
-              rows={4}
-              value={bulkCsvText}
-              onChange={(e) => setBulkCsvText(e.target.value)}
-              placeholder={'UGR/0101/18,Hanna,T,Tesfaye,2025-09-15\nUGR/0102/18,Beka,,Chala,2025-09-15'}
-            />
-          </div>
-          <Button type="submit" disabled={importing}>
-            {importing ? 'Importing...' : 'Import Students'}
-          </Button>
-        </form>
-      </div>
+            <div style={{ display: 'flex', gap: '0.6rem' }}>
+              <Button type="submit" disabled={importing}>
+                {importing ? 'Importing...' : 'Import Students'}
+              </Button>
+              <Button variant="secondary" onClick={() => setActiveForm(null)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <div className="card">
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
@@ -365,6 +413,8 @@ export default function DeptStudentsPage() {
                           sectionId: String(r.sectionId),
                           enrollmentDate: r.enrollmentDate,
                         });
+                        setActiveForm('register');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
                     >
                       Edit
