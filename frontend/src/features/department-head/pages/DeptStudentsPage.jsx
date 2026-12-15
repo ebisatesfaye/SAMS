@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ActionMenu from '../../../components/common/ActionMenu';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -447,35 +448,36 @@ export default function DeptStudentsPage() {
                 key: 'actions',
                 header: 'Actions',
                 render: (r) => (
-                  <div style={{ display: 'flex', gap: '0.45rem' }}>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setError('');
-                        setEditId(r.studentId);
-                        setForm({
-                          studentNumber: r.studentNumber,
-                          firstName: r.firstName,
-                          middleName: r.middleName ?? '',
-                          lastName: r.lastName,
-                          sectionId: String(r.sectionId),
-                          enrollmentDate: r.enrollmentDate,
-                        });
-                        setActiveForm('register');
-                      }}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={async () => {
-                        await toggleStudentActive(r.studentId, !r.isActive);
-                        await loadData();
-                      }}
-                    >
-                      {r.isActive ? 'Deactivate' : 'Activate'}
-                    </Button>
-                  </div>
+                  <ActionMenu
+                    items={[
+                      {
+                        key: 'edit',
+                        label: 'Edit',
+                        onClick: () => {
+                          setError('');
+                          setEditId(r.studentId);
+                          setForm({
+                            studentNumber: r.studentNumber,
+                            firstName: r.firstName,
+                            middleName: r.middleName ?? '',
+                            lastName: r.lastName,
+                            sectionId: String(r.sectionId),
+                            enrollmentDate: r.enrollmentDate,
+                          });
+                          setActiveForm('register');
+                        },
+                      },
+                      {
+                        key: 'toggle',
+                        label: r.isActive ? 'Deactivate' : 'Activate',
+                        tone: r.isActive ? 'danger' : 'default',
+                        onClick: async () => {
+                          await toggleStudentActive(r.studentId, !r.isActive);
+                          await loadData();
+                        },
+                      },
+                    ]}
+                  />
                 ),
               },
             ]}
