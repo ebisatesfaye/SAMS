@@ -39,13 +39,14 @@ public sealed class InstructorAttendanceController : ControllerBase
     [HttpGet("sessions")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AttendanceSessionSummaryDto>>>> GetSessions(
         [FromQuery] int? courseOfferingId = null,
+        [FromQuery] int? scheduleId = null,
         [FromQuery] DateOnly? fromDate = null,
         [FromQuery] DateOnly? toDate = null,
         [FromQuery] SessionStatus? status = null,
         CancellationToken cancellationToken = default)
     {
         var sessions = await _service.GetAttendanceSessionsAsync(
-            _currentUserService.GetRequiredUserId(), courseOfferingId, fromDate, toDate, status, cancellationToken);
+            _currentUserService.GetRequiredUserId(), courseOfferingId, scheduleId, fromDate, toDate, status, cancellationToken);
         return Ok(ApiResponse<IReadOnlyCollection<AttendanceSessionSummaryDto>>.Ok(sessions, "Attendance sessions retrieved."));
     }
 

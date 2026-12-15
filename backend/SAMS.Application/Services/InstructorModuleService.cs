@@ -105,6 +105,21 @@ public sealed class InstructorModuleService : IInstructorModuleService
         return await _repository.GetMyStudentsAsync(instructor.InstructorId, courseOfferingId, search, cancellationToken);
     }
 
+    public async Task<InstructorStudentAttendanceHistoryDto> GetStudentAttendanceHistoryAsync(
+        int actingUserId,
+        int enrollmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var instructor = await ResolveActiveInstructorAsync(actingUserId, cancellationToken);
+        var courseOfferingId = await _repository.GetEnrollmentOfferingIdAsync(enrollmentId, cancellationToken)
+            ?? throw new AppException("Student enrollment not found.", 404);
+
+        await EnsureOfferingOwnershipAsync(instructor.InstructorId, courseOfferingId, cancellationToken);
+
+        return await _repository.GetStudentAttendanceHistoryAsync(instructor.InstructorId, enrollmentId, cancellationToken)
+            ?? throw new AppException("Student enrollment not found.", 404);
+    }
+
     public async Task<IReadOnlyCollection<InstructorClassScheduleDto>> GetSchedulesAsync(
         int actingUserId,
         int? courseOfferingId = null,
@@ -143,21 +158,20 @@ public sealed class InstructorModuleService : IInstructorModuleService
             throw new AppException("Cannot add a class schedule to an inactive course offering.", 400);
         }
 
-        var overlaps = await _repository.HasOverlappingScheduleAsync(
+        var conflictMessage = await _repository.FindScheduleConflictAsync(
             offering.CourseOfferingId,
             request.DayOfWeek,
             request.StartTime,
             request.EndTime,
+            request.Room,
             request.EffectiveFrom,
             request.EffectiveTo,
             null,
             cancellationToken);
 
-        if (overlaps)
+        if (!string.IsNullOrEmpty(conflictMessage))
         {
-            throw new AppException(
-                "An active schedule already exists for this course offering during an overlapping day, time, and date range.",
-                409);
+            throw new AppException(conflictMessage, 409);
         }
 
         var schedule = new ClassSchedule
@@ -197,21 +211,20 @@ public sealed class InstructorModuleService : IInstructorModuleService
 
         await EnsureOfferingOwnershipAsync(instructor.InstructorId, schedule.CourseOfferingId, cancellationToken);
 
-        var overlaps = await _repository.HasOverlappingScheduleAsync(
+        var conflictMessage = await _repository.FindScheduleConflictAsync(
             schedule.CourseOfferingId,
             request.DayOfWeek,
             request.StartTime,
             request.EndTime,
+            request.Room,
             request.EffectiveFrom,
             request.EffectiveTo,
             schedule.ScheduleId,
             cancellationToken);
 
-        if (overlaps)
+        if (!string.IsNullOrEmpty(conflictMessage))
         {
-            throw new AppException(
-                "An active schedule already exists for this course offering during an overlapping day, time, and date range.",
-                409);
+            throw new AppException(conflictMessage, 409);
         }
 
         schedule.DayOfWeek = request.DayOfWeek;
@@ -241,21 +254,20 @@ public sealed class InstructorModuleService : IInstructorModuleService
 
         if (isActive)
         {
-            var overlaps = await _repository.HasOverlappingScheduleAsync(
+            var conflictMessage = await _repository.FindScheduleConflictAsync(
                 schedule.CourseOfferingId,
                 schedule.DayOfWeek,
                 schedule.StartTime,
                 schedule.EndTime,
+                schedule.Room,
                 schedule.EffectiveFrom,
                 schedule.EffectiveTo,
                 schedule.ScheduleId,
                 cancellationToken);
 
-            if (overlaps)
+            if (!string.IsNullOrEmpty(conflictMessage))
             {
-                throw new AppException(
-                    "Cannot reactivate schedule because it overlaps another active schedule for this course offering.",
-                    409);
+                throw new AppException($"Cannot reactivate schedule. {conflictMessage}", 409);
             }
         }
 
@@ -338,6 +350,7 @@ public sealed class InstructorModuleService : IInstructorModuleService
     public async Task<IReadOnlyCollection<AttendanceSessionSummaryDto>> GetAttendanceSessionsAsync(
         int actingUserId,
         int? courseOfferingId = null,
+        int? scheduleId = null,
         DateOnly? fromDate = null,
         DateOnly? toDate = null,
         SessionStatus? status = null,
@@ -349,7 +362,15 @@ public sealed class InstructorModuleService : IInstructorModuleService
             await EnsureOfferingOwnershipAsync(instructor.InstructorId, courseOfferingId.Value, cancellationToken);
         }
 
-        return await _repository.GetAttendanceSessionsAsync(instructor.InstructorId, courseOfferingId, fromDate, toDate, status, cancellationToken);
+        if (scheduleId.HasValue)
+        {
+            var schedule = await _repository.GetScheduleWithOfferingAsync(scheduleId.Value, asTracking: false, cancellationToken)
+                ?? throw new AppException("Class schedule not found.", 404);
+            await EnsureOfferingOwnershipAsync(instructor.InstructorId, schedule.CourseOfferingId, cancellationToken);
+        }
+
+        return await _repository.GetAttendanceSessionsAsync(
+            instructor.InstructorId, courseOfferingId, scheduleId, fromDate, toDate, status, cancellationToken);
     }
 
     public async Task<InstructorAttendanceSessionDetailDto> GetAttendanceSessionDetailAsync(

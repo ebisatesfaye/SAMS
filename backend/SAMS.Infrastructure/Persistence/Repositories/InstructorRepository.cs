@@ -154,31 +154,37 @@ public sealed partial class InstructorRepository : IInstructorRepository
                         && s.SessionDate <= horizonEnd
                         && s.ClassSchedule.CourseOffering.CourseOfferingInstructors
                             .Any(coi => coi.InstructorId == instructorId))
-            .Select(s => new { s.ScheduleId, s.SessionDate })
+            .Select(s => new { s.AttendanceSessionId, s.ScheduleId, s.SessionDate, s.SessionStatus })
             .ToArrayAsync(cancellationToken);
 
-        var sessionSet = existingSessionsLookup
-            .Select(x => (x.ScheduleId, x.SessionDate))
-            .ToHashSet();
+        var sessionMap = existingSessionsLookup
+            .GroupBy(x => (x.ScheduleId, x.SessionDate))
+            .ToDictionary(g => g.Key, g => g.First());
 
         var upcomingClasses = candidateScheduleDates
             .OrderBy(x => x.NextDate!.Value)
             .ThenBy(x => x.Schedule.StartTime)
             .Take(8)
-            .Select(x => new UpcomingClassDto
+            .Select(x =>
             {
-                ScheduleId = x.Schedule.ScheduleId,
-                CourseOfferingId = x.Schedule.CourseOfferingId,
-                CourseCode = x.Schedule.CourseCode,
-                CourseTitle = x.Schedule.CourseTitle,
-                SectionName = x.Schedule.SectionName,
-                OfferingCode = x.Schedule.OfferingCode,
-                NextDate = x.NextDate!.Value,
-                DayName = GetDayName(x.Schedule.DayOfWeek),
-                StartTime = x.Schedule.StartTime,
-                EndTime = x.Schedule.EndTime,
-                Room = x.Schedule.Room,
-                HasSessionOnNextDate = sessionSet.Contains((x.Schedule.ScheduleId, x.NextDate!.Value))
+                sessionMap.TryGetValue((x.Schedule.ScheduleId, x.NextDate!.Value), out var matchedSession);
+                return new UpcomingClassDto
+                {
+                    ScheduleId = x.Schedule.ScheduleId,
+                    CourseOfferingId = x.Schedule.CourseOfferingId,
+                    CourseCode = x.Schedule.CourseCode,
+                    CourseTitle = x.Schedule.CourseTitle,
+                    SectionName = x.Schedule.SectionName,
+                    OfferingCode = x.Schedule.OfferingCode,
+                    NextDate = x.NextDate!.Value,
+                    DayName = GetDayName(x.Schedule.DayOfWeek),
+                    StartTime = x.Schedule.StartTime,
+                    EndTime = x.Schedule.EndTime,
+                    Room = x.Schedule.Room,
+                    HasSessionOnNextDate = matchedSession is not null,
+                    ExistingSessionId = matchedSession?.AttendanceSessionId,
+                    ExistingSessionStatus = matchedSession?.SessionStatus.ToString()
+                };
             })
             .ToArray();
 
@@ -267,7 +273,34 @@ public sealed partial class InstructorRepository : IInstructorRepository
                 Severity = "info",
                 Title = $"Upcoming: {next.CourseCode} ({next.NextDate:MMM dd})",
                 Message = $"{next.StartTime:HH\\:mm} - {next.EndTime:HH\\:mm} {(string.IsNullOrWhiteSpace(next.Room) ? string.Empty : "in " + next.Room)}",
-                TargetRoute = "/instructor/classes"
+                TargetRoute = next.ExistingSessionId.HasValue
+                    ? $"/instructor/attendance?sessionId={next.ExistingSessionId.Value}"
+                    : $"/instructor/attendance?scheduleId={next.ScheduleId}&date={next.NextDate:yyyy-MM-dd}"
+            });
+        }
+
+        var studentAttendanceCounts = await _dbContext.Enrollments
+            .AsNoTracking()
+            .Where(e => assignedOfferingIds.Contains(e.CourseOfferingId)
+                        && e.EnrollmentStatus == EnrollmentStatus.Enrolled
+                        && e.AttendanceRecords.Any())
+            .Select(e => new
+            {
+                PresentOrLate = e.AttendanceRecords.Count(r => r.AttendanceStatus == AttendanceStatus.Present || r.AttendanceStatus == AttendanceStatus.Late),
+                Total = e.AttendanceRecords.Count()
+            })
+            .ToArrayAsync(cancellationToken);
+
+        var atRiskCount = studentAttendanceCounts.Count(s => s.Total > 0 && (decimal)s.PresentOrLate * 100m / s.Total < 75m);
+        if (atRiskCount > 0)
+        {
+            notifications.Add(new SystemNotificationDto
+            {
+                Id = "at-risk-students",
+                Severity = "warning",
+                Title = "Low Attendance Alert",
+                Message = $"{atRiskCount} student enrollment(s) are currently below 75% attendance.",
+                TargetRoute = "/instructor/students"
             });
         }
 
@@ -275,7 +308,7 @@ public sealed partial class InstructorRepository : IInstructorRepository
         {
             MyCourses = assignedOfferingIds.Length,
             TotalStudents = distinctStudentsCount,
-            UpcomingClassesCount = activeSchedules.Length,
+            UpcomingClassesCount = candidateScheduleDates.Length,
             OpenSessionsCount = openSessionsCount,
             AttendanceRatePercent = attendanceRate,
             Profile = new InstructorProfileSummaryDto
@@ -494,5 +527,91 @@ public sealed partial class InstructorRepository : IInstructorRepository
                 AttendanceRatePercent = rate
             };
         }).ToArray();
+    }
+
+    public async Task<int?> GetEnrollmentOfferingIdAsync(int enrollmentId, CancellationToken cancellationToken = default)
+    {
+        var result = await _dbContext.Enrollments
+            .AsNoTracking()
+            .Where(e => e.EnrollmentId == enrollmentId)
+            .Select(e => (int?)e.CourseOfferingId)
+            .FirstOrDefaultAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task<InstructorStudentAttendanceHistoryDto?> GetStudentAttendanceHistoryAsync(
+        int instructorId,
+        int enrollmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var enrollment = await _dbContext.Enrollments
+            .AsNoTracking()
+            .Where(e => e.EnrollmentId == enrollmentId
+                        && e.CourseOffering.CourseOfferingInstructors.Any(coi => coi.InstructorId == instructorId))
+            .Select(e => new
+            {
+                e.EnrollmentId,
+                e.CourseOfferingId,
+                e.CourseOffering.OfferingCode,
+                e.CourseOffering.Course.CourseCode,
+                e.CourseOffering.Course.CourseTitle,
+                SectionName = e.CourseOffering.Section.SectionName,
+                e.StudentId,
+                e.Student.StudentNumber,
+                StudentFullName = e.Student.FirstName + " " + e.Student.LastName,
+                EnrollmentStatus = e.EnrollmentStatus.ToString()
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (enrollment is null)
+        {
+            return null;
+        }
+
+        var sessions = await _dbContext.AttendanceRecords
+            .AsNoTracking()
+            .Where(r => r.EnrollmentId == enrollmentId)
+            .OrderByDescending(r => r.AttendanceSession.SessionDate)
+            .ThenByDescending(r => r.AttendanceSession.StartTime)
+            .Select(r => new InstructorStudentAttendanceHistoryItemDto
+            {
+                AttendanceSessionId = r.AttendanceSessionId,
+                AttendanceRecordId = r.AttendanceRecordId,
+                SessionDate = r.AttendanceSession.SessionDate,
+                StartTime = r.AttendanceSession.StartTime,
+                EndTime = r.AttendanceSession.EndTime,
+                Room = r.AttendanceSession.ClassSchedule.Room,
+                SessionStatus = r.AttendanceSession.SessionStatus.ToString(),
+                AttendanceStatus = r.AttendanceStatus.ToString(),
+                Remarks = r.Remarks,
+                MarkedAt = r.MarkedAt,
+                ChangesCount = r.AttendanceChanges.Count
+            })
+            .ToArrayAsync(cancellationToken);
+
+        var present = sessions.Count(s => s.AttendanceStatus == nameof(AttendanceStatus.Present));
+        var absent = sessions.Count(s => s.AttendanceStatus == nameof(AttendanceStatus.Absent));
+        var late = sessions.Count(s => s.AttendanceStatus == nameof(AttendanceStatus.Late));
+        var total = present + absent + late;
+        var rate = total > 0 ? Math.Round((decimal)(present + late) * 100m / total, 1) : 0m;
+
+        return new InstructorStudentAttendanceHistoryDto
+        {
+            EnrollmentId = enrollment.EnrollmentId,
+            CourseOfferingId = enrollment.CourseOfferingId,
+            CourseCode = enrollment.CourseCode,
+            CourseTitle = enrollment.CourseTitle,
+            OfferingCode = enrollment.OfferingCode,
+            SectionName = enrollment.SectionName,
+            StudentId = enrollment.StudentId,
+            StudentNumber = enrollment.StudentNumber,
+            StudentFullName = enrollment.StudentFullName,
+            EnrollmentStatus = enrollment.EnrollmentStatus,
+            PresentCount = present,
+            AbsentCount = absent,
+            LateCount = late,
+            AttendanceRatePercent = rate,
+            Sessions = sessions
+        };
     }
 }

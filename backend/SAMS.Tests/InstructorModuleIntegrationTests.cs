@@ -297,11 +297,23 @@ public sealed class InstructorModuleIntegrationTests : IClassFixture<WebApplicat
         }
 
         // 7. Report & Dashboard reflect live data (1 Present + 1 Late => 100% present/late attendance rate)
+        var reportAllResp = await client.GetFromJsonAsync<ApiResponse<InstructorAttendanceReportDto>>("/api/instructor/attendance/summary");
+        Assert.NotNull(reportAllResp?.Data);
+        Assert.Equal(2, reportAllResp!.Data!.StudentBreakdown.Count);
+
         var reportResp = await client.GetFromJsonAsync<ApiResponse<InstructorAttendanceReportDto>>("/api/instructor/attendance/summary?courseOfferingId=1");
         Assert.Equal(1, reportResp!.Data!.PresentCount);
         Assert.Equal(1, reportResp.Data.LateCount);
         Assert.Equal(0, reportResp.Data.AbsentCount);
         Assert.Equal(100.0m, reportResp.Data.OverallAttendanceRatePercent);
+
+        // Student attendance history endpoint returns session-by-session records for assigned offering
+        var historyResp = await client.GetFromJsonAsync<ApiResponse<InstructorStudentAttendanceHistoryDto>>("/api/instructor/students/2/history");
+        Assert.NotNull(historyResp?.Data);
+        Assert.Equal("UG/002/25", historyResp!.Data!.StudentNumber);
+        var histItem = Assert.Single(historyResp.Data.Sessions);
+        Assert.Equal("Late", histItem.AttendanceStatus);
+        Assert.Equal(1, histItem.ChangesCount);
 
         var dashResp = await client.GetFromJsonAsync<ApiResponse<InstructorDashboardDto>>("/api/instructor/dashboard");
         Assert.Equal(1, dashResp!.Data!.MyCourses);
@@ -336,12 +348,214 @@ public sealed class InstructorModuleIntegrationTests : IClassFixture<WebApplicat
         var otherStudents = await client.GetAsync("/api/instructor/students?courseOfferingId=2");
         Assert.Equal(HttpStatusCode.Forbidden, otherStudents.StatusCode);
 
+        var otherStudentHistory = await client.GetAsync("/api/instructor/students/3/history");
+        Assert.Equal(HttpStatusCode.Forbidden, otherStudentHistory.StatusCode);
+
         // Department Head cannot hit /api/instructor/* routes (403 Forbidden)
         var headToken = await LoginAsync(client, "head.cs@haramaya.edu.et", "HeadPass#123");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", headToken);
 
         var nonInstDash = await client.GetAsync("/api/instructor/dashboard");
         Assert.Equal(HttpStatusCode.Forbidden, nonInstDash.StatusCode);
+    }
+
+    [Fact]
+    public async Task ScheduleConflictDetection_EnforcesInstructorRoomOfferingAndConsecutiveRules()
+    {
+        using var factory = CreateIsolatedFactory();
+
+        // Add a second Section B and Offering 3 assigned to Instructor 1 so we can test cross-offering instructor conflicts
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SAMSDbContext>();
+            db.Sections.Add(new Section { SectionId = 2, BatchId = 1, SectionName = "Section B", IsActive = true });
+            db.CourseOfferings.Add(new CourseOffering
+            {
+                CourseOfferingId = 3,
+                CourseId = 2,
+                SemesterId = 1,
+                SectionId = 2,
+                OfferingCode = "CS201-B",
+                IsActive = true
+            });
+            db.CourseOfferingInstructors.Add(new CourseOfferingInstructor
+            {
+                CourseOfferingId = 3,
+                InstructorId = 1,
+                IsPrimary = false
+            });
+            db.SaveChanges();
+        }
+
+        using var client = factory.CreateClient();
+        var inst1Token = await LoginAsync(client, "tesfaye@haramaya.edu.et", "InstPass#123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", inst1Token);
+
+        // Invalid time & date checks rejected with 400
+        var invalidTimeResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 1,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(10, 30),
+            EndTime = new TimeOnly(8, 30),
+            EffectiveFrom = new DateOnly(2026, 2, 1)
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidTimeResp.StatusCode);
+
+        var invalidDateResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 1,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(8, 30),
+            EndTime = new TimeOnly(10, 30),
+            EffectiveFrom = new DateOnly(2026, 5, 10),
+            EffectiveTo = new DateOnly(2026, 5, 1)
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidDateResp.StatusCode);
+
+        // 1. Schedule Offering 1 (CS101-A): Monday 08:30-10:30 in Room 204
+        var s1Resp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 1,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(8, 30),
+            EndTime = new TimeOnly(10, 30),
+            Room = "Room 204",
+            EffectiveFrom = new DateOnly(2026, 2, 1),
+            EffectiveTo = new DateOnly(2026, 6, 30)
+        });
+        Assert.Equal(HttpStatusCode.Created, s1Resp.StatusCode);
+        var s1 = (await s1Resp.Content.ReadFromJsonAsync<ApiResponse<InstructorClassScheduleDto>>())!.Data!;
+        Assert.Equal("2025 Intake", s1.BatchName);
+
+        // 2. Consecutive schedule on Offering 3 (CS201-B): Monday 10:30-12:00 (exact boundary) -> ALLOWED
+        var consecutiveResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 3,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(10, 30),
+            EndTime = new TimeOnly(12, 0),
+            Room = "Room 205",
+            EffectiveFrom = new DateOnly(2026, 2, 1),
+            EffectiveTo = new DateOnly(2026, 6, 30)
+        });
+        Assert.Equal(HttpStatusCode.Created, consecutiveResp.StatusCode);
+
+        // 3a. Same-instructor cross-offering overlap (Offering 3 Monday 09:00-10:15 overlaps Offering 1 08:30-10:30) -> 409 Conflict
+        var instOverlapResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 3,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 15),
+            Room = "Room 301",
+            EffectiveFrom = new DateOnly(2026, 2, 1),
+            EffectiveTo = new DateOnly(2026, 6, 30)
+        });
+        Assert.Equal(HttpStatusCode.Conflict, instOverlapResp.StatusCode);
+        var instOverlapBody = await instOverlapResp.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.Contains("Instructor schedule conflict", instOverlapBody!.Message, StringComparison.OrdinalIgnoreCase);
+
+        // 3b. Same course offering overlap (Offering 3 Monday 11:00-12:30 overlaps Offering 3 10:30-12:00) -> 409 Conflict
+        var sameOfferingOverlapResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 3,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(11, 0),
+            EndTime = new TimeOnly(12, 30),
+            Room = "Room 302",
+            EffectiveFrom = new DateOnly(2026, 2, 1),
+            EffectiveTo = new DateOnly(2026, 6, 30)
+        });
+        Assert.Equal(HttpStatusCode.Conflict, sameOfferingOverlapResp.StatusCode);
+        var sameOfferingBody = await sameOfferingOverlapResp.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.Contains("Schedule conflict", sameOfferingBody!.Message, StringComparison.OrdinalIgnoreCase);
+
+        // 4. Same-day non-overlapping afternoon slot -> ALLOWED
+        var afternoonResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 3,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(13, 30),
+            EndTime = new TimeOnly(15, 0),
+            Room = "Room 204",
+            EffectiveFrom = new DateOnly(2026, 2, 1),
+            EffectiveTo = new DateOnly(2026, 6, 30)
+        });
+        Assert.Equal(HttpStatusCode.Created, afternoonResp.StatusCode);
+
+        // 5. Room conflict across DIFFERENT instructors (Instructor 2 on Offering 2 in Room 204 Monday 09:00-10:00) -> 409 Conflict
+        var inst2Token = await LoginAsync(client, "abebe@haramaya.edu.et", "InstPass#123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", inst2Token);
+
+        var roomConflictResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 2,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 0),
+            Room = "  room 204 ",
+            EffectiveFrom = new DateOnly(2026, 3, 1)
+        });
+        Assert.Equal(HttpStatusCode.Conflict, roomConflictResp.StatusCode);
+        var roomConflictBody = await roomConflictResp.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.Contains("Room conflict", roomConflictBody!.Message, StringComparison.OrdinalIgnoreCase);
+
+        // 6. Deactivate s1 -> Instructor 2 CAN now book Room 204 Monday 09:00-10:00; then Instructor 1 reactivating s1 is rejected (409)
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", inst1Token);
+        var deactResp = await client.PatchAsync($"/api/instructor/schedules/{s1.ScheduleId}/deactivate", null);
+        deactResp.EnsureSuccessStatusCode();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", inst2Token);
+        var roomNowFreeResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 2,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(10, 0),
+            Room = "Room 204",
+            EffectiveFrom = new DateOnly(2026, 3, 1)
+        });
+        Assert.Equal(HttpStatusCode.Created, roomNowFreeResp.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", inst1Token);
+        var reactivateResp = await client.PatchAsync($"/api/instructor/schedules/{s1.ScheduleId}/activate", null);
+        Assert.Equal(HttpStatusCode.Conflict, reactivateResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task QuickAttendanceLookup_FiltersByScheduleIdAndDate_AndIncludesScheduleId()
+    {
+        using var factory = CreateIsolatedFactory();
+        using var client = factory.CreateClient();
+
+        var token = await LoginAsync(client, "tesfaye@haramaya.edu.et", "InstPass#123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var schResp = await client.PostAsJsonAsync("/api/instructor/schedules", new SaveClassScheduleRequestDto
+        {
+            CourseOfferingId = 1,
+            DayOfWeek = 2,
+            StartTime = new TimeOnly(8, 30),
+            EndTime = new TimeOnly(10, 30),
+            EffectiveFrom = today
+        });
+        Assert.Equal(HttpStatusCode.Created, schResp.StatusCode);
+        var schedule = (await schResp.Content.ReadFromJsonAsync<ApiResponse<InstructorClassScheduleDto>>())!.Data!;
+
+        var sessionResp = await client.PostAsJsonAsync("/api/instructor/attendance/sessions", new CreateAttendanceSessionRequestDto
+        {
+            ScheduleId = schedule.ScheduleId,
+            SessionDate = today
+        });
+        Assert.Equal(HttpStatusCode.Created, sessionResp.StatusCode);
+
+        var lookupResp = await client.GetFromJsonAsync<ApiResponse<IReadOnlyCollection<AttendanceSessionSummaryDto>>>(
+            $"/api/instructor/attendance/sessions?scheduleId={schedule.ScheduleId}&fromDate={today:yyyy-MM-dd}&toDate={today:yyyy-MM-dd}");
+        var found = Assert.Single(lookupResp!.Data!);
+        Assert.Equal(schedule.ScheduleId, found.ScheduleId);
+        Assert.Equal(today, found.SessionDate);
     }
 }
 

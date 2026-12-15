@@ -38,6 +38,7 @@ public sealed partial class InstructorRepository
                 cs.CourseOffering.OfferingCode,
                 cs.CourseOffering.Course.CourseCode,
                 cs.CourseOffering.Course.CourseTitle,
+                BatchName = cs.CourseOffering.Section.Batch.BatchName,
                 SectionName = cs.CourseOffering.Section.SectionName,
                 cs.DayOfWeek,
                 cs.StartTime,
@@ -57,6 +58,7 @@ public sealed partial class InstructorRepository
             OfferingCode = cs.OfferingCode,
             CourseCode = cs.CourseCode,
             CourseTitle = cs.CourseTitle,
+            BatchName = cs.BatchName,
             SectionName = cs.SectionName,
             DayOfWeek = cs.DayOfWeek,
             DayName = GetDayName(cs.DayOfWeek),
@@ -78,39 +80,102 @@ public sealed partial class InstructorRepository
             .Include(cs => cs.CourseOffering)
             .FirstOrDefaultAsync(cs => cs.ScheduleId == scheduleId, cancellationToken);
 
-    public async Task<bool> HasOverlappingScheduleAsync(
+    public async Task<string?> FindScheduleConflictAsync(
         int courseOfferingId,
         byte dayOfWeek,
         TimeOnly startTime,
         TimeOnly endTime,
+        string? room,
         DateOnly effectiveFrom,
         DateOnly? effectiveTo,
         int? excludeScheduleId = null,
         CancellationToken cancellationToken = default)
     {
-        var query = _dbContext.ClassSchedules
+        var targetInstructorIds = await _dbContext.CourseOfferingInstructors
             .AsNoTracking()
-            .Where(cs => cs.CourseOfferingId == courseOfferingId
-                         && cs.IsActive
+            .Where(coi => coi.CourseOfferingId == courseOfferingId)
+            .Select(coi => coi.InstructorId)
+            .ToArrayAsync(cancellationToken);
+
+        var normalizedRoom = string.IsNullOrWhiteSpace(room) ? null : room.Trim().ToLowerInvariant();
+
+        var candidatesQuery = _dbContext.ClassSchedules
+            .AsNoTracking()
+            .Where(cs => cs.IsActive
+                         && cs.CourseOffering.IsActive
                          && cs.DayOfWeek == dayOfWeek
                          && cs.StartTime < endTime
                          && startTime < cs.EndTime);
 
         if (excludeScheduleId.HasValue)
         {
-            query = query.Where(cs => cs.ScheduleId != excludeScheduleId.Value);
+            candidatesQuery = candidatesQuery.Where(cs => cs.ScheduleId != excludeScheduleId.Value);
         }
 
-        var existing = await query
-            .Select(cs => new { cs.EffectiveFrom, cs.EffectiveTo })
+        var candidates = await candidatesQuery
+            .OrderBy(cs => cs.StartTime)
+            .Select(cs => new
+            {
+                cs.ScheduleId,
+                cs.CourseOfferingId,
+                cs.CourseOffering.OfferingCode,
+                cs.CourseOffering.Course.CourseCode,
+                cs.CourseOffering.Course.CourseTitle,
+                SectionName = cs.CourseOffering.Section.SectionName,
+                cs.StartTime,
+                cs.EndTime,
+                cs.Room,
+                cs.EffectiveFrom,
+                cs.EffectiveTo,
+                InstructorIds = cs.CourseOffering.CourseOfferingInstructors.Select(coi => coi.InstructorId)
+            })
             .ToArrayAsync(cancellationToken);
 
         var newEnd = effectiveTo ?? DateOnly.MaxValue;
-        return existing.Any(e =>
+        var dayName = GetDayName(dayOfWeek);
+
+        var overlappingByDate = candidates.Where(c =>
         {
-            var existingEnd = e.EffectiveTo ?? DateOnly.MaxValue;
-            return effectiveFrom <= existingEnd && e.EffectiveFrom <= newEnd;
-        });
+            var existingEnd = c.EffectiveTo ?? DateOnly.MaxValue;
+            return effectiveFrom <= existingEnd && c.EffectiveFrom <= newEnd;
+        }).ToArray();
+
+        static string FormatRange(TimeOnly start, TimeOnly end, DateOnly effFrom, DateOnly? effTo)
+        {
+            var effWindow = effTo.HasValue
+                ? $"{effFrom:yyyy-MM-dd} to {effTo.Value:yyyy-MM-dd}"
+                : $"{effFrom:yyyy-MM-dd} onward";
+            return $"{start:HH\\:mm}–{end:HH\\:mm} ({effWindow})";
+        }
+
+        // 1. Same course offering overlap
+        var sameOfferingConflict = overlappingByDate.FirstOrDefault(c => c.CourseOfferingId == courseOfferingId);
+        if (sameOfferingConflict is not null)
+        {
+            return $"Schedule conflict: {sameOfferingConflict.CourseCode} ({sameOfferingConflict.SectionName}, {sameOfferingConflict.OfferingCode}) already has an active schedule on {dayName} from {FormatRange(sameOfferingConflict.StartTime, sameOfferingConflict.EndTime, sameOfferingConflict.EffectiveFrom, sameOfferingConflict.EffectiveTo)}.";
+        }
+
+        // 2. Instructor overlap across course offerings
+        var instructorConflict = overlappingByDate.FirstOrDefault(c =>
+            c.InstructorIds.Any(id => targetInstructorIds.Contains(id)));
+        if (instructorConflict is not null)
+        {
+            return $"Instructor schedule conflict: You are already scheduled to teach {instructorConflict.CourseCode} ({instructorConflict.SectionName}) on {dayName} from {FormatRange(instructorConflict.StartTime, instructorConflict.EndTime, instructorConflict.EffectiveFrom, instructorConflict.EffectiveTo)}.";
+        }
+
+        // 3. Room overlap across any active offering
+        if (!string.IsNullOrEmpty(normalizedRoom))
+        {
+            var roomConflict = overlappingByDate.FirstOrDefault(c =>
+                !string.IsNullOrWhiteSpace(c.Room)
+                && string.Equals(c.Room.Trim(), room!.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (roomConflict is not null)
+            {
+                return $"Room conflict: {room!.Trim()} is already reserved for {roomConflict.CourseCode} ({roomConflict.SectionName}) on {dayName} from {FormatRange(roomConflict.StartTime, roomConflict.EndTime, roomConflict.EffectiveFrom, roomConflict.EffectiveTo)}.";
+            }
+        }
+
+        return null;
     }
 
     public async Task AddScheduleAsync(ClassSchedule schedule, CancellationToken cancellationToken = default) =>
@@ -141,6 +206,7 @@ public sealed partial class InstructorRepository
     public async Task<IReadOnlyCollection<AttendanceSessionSummaryDto>> GetAttendanceSessionsAsync(
         int instructorId,
         int? courseOfferingId,
+        int? scheduleId,
         DateOnly? fromDate,
         DateOnly? toDate,
         SessionStatus? status,
@@ -152,6 +218,7 @@ public sealed partial class InstructorRepository
                 .Any(coi => coi.InstructorId == instructorId));
 
         if (courseOfferingId.HasValue) query = query.Where(s => s.ClassSchedule.CourseOfferingId == courseOfferingId.Value);
+        if (scheduleId.HasValue) query = query.Where(s => s.ScheduleId == scheduleId.Value);
         if (fromDate.HasValue) query = query.Where(s => s.SessionDate >= fromDate.Value);
         if (toDate.HasValue) query = query.Where(s => s.SessionDate <= toDate.Value);
         if (status.HasValue) query = query.Where(s => s.SessionStatus == status.Value);
@@ -162,6 +229,7 @@ public sealed partial class InstructorRepository
             .Select(s => new AttendanceSessionSummaryDto
             {
                 AttendanceSessionId = s.AttendanceSessionId,
+                ScheduleId = s.ScheduleId,
                 CourseOfferingId = s.ClassSchedule.CourseOfferingId,
                 OfferingCode = s.ClassSchedule.CourseOffering.OfferingCode,
                 CourseCode = s.ClassSchedule.CourseOffering.Course.CourseCode,
@@ -205,6 +273,7 @@ public sealed partial class InstructorRepository
                 Summary = new AttendanceSessionSummaryDto
                 {
                     AttendanceSessionId = s.AttendanceSessionId,
+                    ScheduleId = s.ScheduleId,
                     CourseOfferingId = s.ClassSchedule.CourseOfferingId,
                     OfferingCode = s.ClassSchedule.CourseOffering.OfferingCode,
                     CourseCode = s.ClassSchedule.CourseOffering.Course.CourseCode,
@@ -380,9 +449,11 @@ public sealed partial class InstructorRepository
         var totalLate = offerings.Sum(o => o.LateCount);
         var grandTotal = totalPresent + totalAbsent + totalLate;
 
-        var studentBreakdown = courseOfferingId.HasValue
-            ? await GetMyStudentsAsync(instructorId, courseOfferingId, null, cancellationToken)
-            : Array.Empty<InstructorEnrolledStudentDto>();
+        var offeringIds = offerings.Select(o => o.CourseOfferingId).ToHashSet();
+        var allStudents = await GetMyStudentsAsync(instructorId, courseOfferingId, null, cancellationToken);
+        var studentBreakdown = allStudents
+            .Where(s => offeringIds.Contains(s.CourseOfferingId))
+            .ToArray();
 
         return new InstructorAttendanceReportDto
         {

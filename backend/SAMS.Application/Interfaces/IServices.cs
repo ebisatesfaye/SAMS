@@ -388,6 +388,11 @@ public interface IInstructorModuleService
         string? search = null,
         CancellationToken cancellationToken = default);
 
+    Task<InstructorStudentAttendanceHistoryDto> GetStudentAttendanceHistoryAsync(
+        int actingUserId,
+        int enrollmentId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyCollection<InstructorClassScheduleDto>> GetSchedulesAsync(
         int actingUserId,
         int? courseOfferingId = null,
@@ -420,6 +425,7 @@ public interface IInstructorModuleService
     Task<IReadOnlyCollection<AttendanceSessionSummaryDto>> GetAttendanceSessionsAsync(
         int actingUserId,
         int? courseOfferingId = null,
+        int? scheduleId = null,
         DateOnly? fromDate = null,
         DateOnly? toDate = null,
         SessionStatus? status = null,
@@ -464,11 +470,13 @@ public interface IInstructorRepository
     Task<IReadOnlyCollection<InstructorCourseOfferingDto>> GetAssignedCoursesAsync(int instructorId, int? semesterId, string? search, bool? isActive, CancellationToken cancellationToken = default);
     Task<InstructorCourseDetailDto?> GetAssignedCourseDetailAsync(int instructorId, int courseOfferingId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<InstructorEnrolledStudentDto>> GetMyStudentsAsync(int instructorId, int? courseOfferingId, string? search, CancellationToken cancellationToken = default);
+    Task<int?> GetEnrollmentOfferingIdAsync(int enrollmentId, CancellationToken cancellationToken = default);
+    Task<InstructorStudentAttendanceHistoryDto?> GetStudentAttendanceHistoryAsync(int instructorId, int enrollmentId, CancellationToken cancellationToken = default);
 
     Task<CourseOffering?> GetCourseOfferingAsync(int courseOfferingId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<InstructorClassScheduleDto>> GetSchedulesAsync(int instructorId, int? courseOfferingId, byte? dayOfWeek, bool? isActive, CancellationToken cancellationToken = default);
     Task<ClassSchedule?> GetScheduleWithOfferingAsync(int scheduleId, bool asTracking = false, CancellationToken cancellationToken = default);
-    Task<bool> HasOverlappingScheduleAsync(int courseOfferingId, byte dayOfWeek, TimeOnly startTime, TimeOnly endTime, DateOnly effectiveFrom, DateOnly? effectiveTo, int? excludeScheduleId = null, CancellationToken cancellationToken = default);
+    Task<string?> FindScheduleConflictAsync(int courseOfferingId, byte dayOfWeek, TimeOnly startTime, TimeOnly endTime, string? room, DateOnly effectiveFrom, DateOnly? effectiveTo, int? excludeScheduleId = null, CancellationToken cancellationToken = default);
     Task AddScheduleAsync(ClassSchedule schedule, CancellationToken cancellationToken = default);
 
     Task<bool> AttendanceSessionExistsAsync(int scheduleId, DateOnly sessionDate, CancellationToken cancellationToken = default);
@@ -476,7 +484,7 @@ public interface IInstructorRepository
     Task AddAttendanceSessionAsync(AttendanceSession session, CancellationToken cancellationToken = default);
     Task AddAttendanceRecordsRangeAsync(IEnumerable<AttendanceRecord> records, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyCollection<AttendanceSessionSummaryDto>> GetAttendanceSessionsAsync(int instructorId, int? courseOfferingId, DateOnly? fromDate, DateOnly? toDate, SessionStatus? status, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<AttendanceSessionSummaryDto>> GetAttendanceSessionsAsync(int instructorId, int? courseOfferingId, int? scheduleId, DateOnly? fromDate, DateOnly? toDate, SessionStatus? status, CancellationToken cancellationToken = default);
     Task<AttendanceSession?> GetAttendanceSessionWithRecordsAsync(int sessionId, bool asTracking = false, CancellationToken cancellationToken = default);
     Task<InstructorAttendanceSessionDetailDto?> GetAttendanceSessionDetailAsync(int instructorId, int sessionId, CancellationToken cancellationToken = default);
 

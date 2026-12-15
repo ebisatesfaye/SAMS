@@ -91,7 +91,7 @@ All ASP.NET Core endpoints return a consistent JSON envelope:
 
 ### 3.5 Instructor Module (`InstructorOnly`)
 - **GET** `/api/instructor/dashboard` — Returns instructor-scoped KPIs (`MyCourses`, `TotalStudents`, `UpcomingClassesCount`, `OpenSessionsCount`, `AttendanceRatePercent`), profile summary, upcoming scheduled class meetings, recent activities, and alerts.
-- **Assigned Courses & Students:** `GET /api/instructor/courses` (`?semesterId=&search=&isActive=`), `GET /api/instructor/courses/{courseOfferingId}` (full course offering details, co-instructors, schedules, enrolled students), `GET /api/instructor/students` (`?courseOfferingId=&search=`).
+- **Assigned Courses & Students:** `GET /api/instructor/courses` (`?semesterId=&search=&isActive=`), `GET /api/instructor/courses/{courseOfferingId}` (full course offering details, co-instructors, schedules, enrolled students), `GET /api/instructor/students` (`?courseOfferingId=&search=`), `GET /api/instructor/students/{enrollmentId}/history` (session-by-session attendance history for an enrolled student).
 - **Class Schedules:** `GET /api/instructor/schedules` (`?courseOfferingId=&dayOfWeek=&isActive=`), `POST /api/instructor/schedules`, `PUT /api/instructor/schedules/{scheduleId}`, `PATCH /api/instructor/schedules/{scheduleId}/activate|deactivate`.
 - **Attendance Sessions, History & Corrections:**
   - `POST /api/instructor/attendance/sessions` — Opens an attendance session for an assigned schedule + date and initializes all enrolled students as `Present`.

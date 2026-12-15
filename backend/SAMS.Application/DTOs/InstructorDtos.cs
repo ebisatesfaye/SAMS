@@ -33,6 +33,7 @@ public sealed class InstructorClassScheduleDto
     public string OfferingCode { get; init; } = string.Empty;
     public string CourseCode { get; init; } = string.Empty;
     public string CourseTitle { get; init; } = string.Empty;
+    public string BatchName { get; init; } = string.Empty;
     public string SectionName { get; init; } = string.Empty;
     public byte DayOfWeek { get; init; }
     public string DayName { get; init; } = string.Empty;
@@ -172,6 +173,42 @@ public sealed class UpcomingClassDto
     public TimeOnly EndTime { get; init; }
     public string? Room { get; init; }
     public bool HasSessionOnNextDate { get; init; }
+    public int? ExistingSessionId { get; init; }
+    public string? ExistingSessionStatus { get; init; }
+}
+
+public sealed class InstructorStudentAttendanceHistoryItemDto
+{
+    public int AttendanceSessionId { get; init; }
+    public int AttendanceRecordId { get; init; }
+    public DateOnly SessionDate { get; init; }
+    public TimeOnly StartTime { get; init; }
+    public TimeOnly? EndTime { get; init; }
+    public string? Room { get; init; }
+    public string SessionStatus { get; init; } = string.Empty;
+    public string AttendanceStatus { get; init; } = string.Empty;
+    public string? Remarks { get; init; }
+    public DateTime MarkedAt { get; init; }
+    public int ChangesCount { get; init; }
+}
+
+public sealed class InstructorStudentAttendanceHistoryDto
+{
+    public int EnrollmentId { get; init; }
+    public int CourseOfferingId { get; init; }
+    public string CourseCode { get; init; } = string.Empty;
+    public string CourseTitle { get; init; } = string.Empty;
+    public string OfferingCode { get; init; } = string.Empty;
+    public string SectionName { get; init; } = string.Empty;
+    public int StudentId { get; init; }
+    public string StudentNumber { get; init; } = string.Empty;
+    public string StudentFullName { get; init; } = string.Empty;
+    public string EnrollmentStatus { get; init; } = string.Empty;
+    public int PresentCount { get; init; }
+    public int AbsentCount { get; init; }
+    public int LateCount { get; init; }
+    public decimal AttendanceRatePercent { get; init; }
+    public IReadOnlyCollection<InstructorStudentAttendanceHistoryItemDto> Sessions { get; init; } = Array.Empty<InstructorStudentAttendanceHistoryItemDto>();
 }
 
 public sealed class InstructorProfileSummaryDto

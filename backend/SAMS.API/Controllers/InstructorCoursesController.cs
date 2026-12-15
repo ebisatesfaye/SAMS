@@ -56,5 +56,15 @@ public sealed class InstructorCoursesController : ControllerBase
             _currentUserService.GetRequiredUserId(), courseOfferingId, search, cancellationToken);
         return Ok(ApiResponse<IReadOnlyCollection<InstructorEnrolledStudentDto>>.Ok(data, "Enrolled students retrieved."));
     }
+
+    [HttpGet("students/{enrollmentId:int}/history")]
+    public async Task<ActionResult<ApiResponse<InstructorStudentAttendanceHistoryDto>>> GetStudentHistory(
+        int enrollmentId,
+        CancellationToken cancellationToken)
+    {
+        var data = await _service.GetStudentAttendanceHistoryAsync(
+            _currentUserService.GetRequiredUserId(), enrollmentId, cancellationToken);
+        return Ok(ApiResponse<InstructorStudentAttendanceHistoryDto>.Ok(data, "Student attendance history retrieved."));
+    }
 }
 
