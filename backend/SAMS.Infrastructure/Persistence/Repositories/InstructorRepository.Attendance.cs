@@ -380,9 +380,11 @@ public sealed partial class InstructorRepository
         var totalLate = offerings.Sum(o => o.LateCount);
         var grandTotal = totalPresent + totalAbsent + totalLate;
 
-        var studentBreakdown = courseOfferingId.HasValue
-            ? await GetMyStudentsAsync(instructorId, courseOfferingId, null, cancellationToken)
-            : Array.Empty<InstructorEnrolledStudentDto>();
+        var offeringIds = offerings.Select(o => o.CourseOfferingId).ToHashSet();
+        var allStudents = await GetMyStudentsAsync(instructorId, courseOfferingId, null, cancellationToken);
+        var studentBreakdown = allStudents
+            .Where(s => offeringIds.Contains(s.CourseOfferingId))
+            .ToArray();
 
         return new InstructorAttendanceReportDto
         {

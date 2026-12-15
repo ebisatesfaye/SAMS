@@ -105,6 +105,21 @@ public sealed class InstructorModuleService : IInstructorModuleService
         return await _repository.GetMyStudentsAsync(instructor.InstructorId, courseOfferingId, search, cancellationToken);
     }
 
+    public async Task<InstructorStudentAttendanceHistoryDto> GetStudentAttendanceHistoryAsync(
+        int actingUserId,
+        int enrollmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var instructor = await ResolveActiveInstructorAsync(actingUserId, cancellationToken);
+        var courseOfferingId = await _repository.GetEnrollmentOfferingIdAsync(enrollmentId, cancellationToken)
+            ?? throw new AppException("Student enrollment not found.", 404);
+
+        await EnsureOfferingOwnershipAsync(instructor.InstructorId, courseOfferingId, cancellationToken);
+
+        return await _repository.GetStudentAttendanceHistoryAsync(instructor.InstructorId, enrollmentId, cancellationToken)
+            ?? throw new AppException("Student enrollment not found.", 404);
+    }
+
     public async Task<IReadOnlyCollection<InstructorClassScheduleDto>> GetSchedulesAsync(
         int actingUserId,
         int? courseOfferingId = null,

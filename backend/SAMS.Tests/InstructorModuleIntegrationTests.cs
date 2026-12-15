@@ -297,11 +297,23 @@ public sealed class InstructorModuleIntegrationTests : IClassFixture<WebApplicat
         }
 
         // 7. Report & Dashboard reflect live data (1 Present + 1 Late => 100% present/late attendance rate)
+        var reportAllResp = await client.GetFromJsonAsync<ApiResponse<InstructorAttendanceReportDto>>("/api/instructor/attendance/summary");
+        Assert.NotNull(reportAllResp?.Data);
+        Assert.Equal(2, reportAllResp!.Data!.StudentBreakdown.Count);
+
         var reportResp = await client.GetFromJsonAsync<ApiResponse<InstructorAttendanceReportDto>>("/api/instructor/attendance/summary?courseOfferingId=1");
         Assert.Equal(1, reportResp!.Data!.PresentCount);
         Assert.Equal(1, reportResp.Data.LateCount);
         Assert.Equal(0, reportResp.Data.AbsentCount);
         Assert.Equal(100.0m, reportResp.Data.OverallAttendanceRatePercent);
+
+        // Student attendance history endpoint returns session-by-session records for assigned offering
+        var historyResp = await client.GetFromJsonAsync<ApiResponse<InstructorStudentAttendanceHistoryDto>>("/api/instructor/students/2/history");
+        Assert.NotNull(historyResp?.Data);
+        Assert.Equal("UG/002/25", historyResp!.Data!.StudentNumber);
+        var histItem = Assert.Single(historyResp.Data.Sessions);
+        Assert.Equal("Late", histItem.AttendanceStatus);
+        Assert.Equal(1, histItem.ChangesCount);
 
         var dashResp = await client.GetFromJsonAsync<ApiResponse<InstructorDashboardDto>>("/api/instructor/dashboard");
         Assert.Equal(1, dashResp!.Data!.MyCourses);
@@ -335,6 +347,9 @@ public sealed class InstructorModuleIntegrationTests : IClassFixture<WebApplicat
 
         var otherStudents = await client.GetAsync("/api/instructor/students?courseOfferingId=2");
         Assert.Equal(HttpStatusCode.Forbidden, otherStudents.StatusCode);
+
+        var otherStudentHistory = await client.GetAsync("/api/instructor/students/3/history");
+        Assert.Equal(HttpStatusCode.Forbidden, otherStudentHistory.StatusCode);
 
         // Department Head cannot hit /api/instructor/* routes (403 Forbidden)
         var headToken = await LoginAsync(client, "head.cs@haramaya.edu.et", "HeadPass#123");

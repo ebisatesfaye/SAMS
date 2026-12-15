@@ -29,7 +29,6 @@ const INSTRUCTOR_ITEMS = [
   { to: '/instructor/attendance', label: 'Attendance', icon: 'attendance' },
   { to: '/instructor/students', label: 'My Students', icon: 'users' },
   { to: '/instructor/reports', label: 'Reports', icon: 'chart' },
-  { to: '/instructor/notifications', label: 'Notifications', icon: 'bell' },
   { to: '/profile', label: 'Settings & Profile', icon: 'settings' },
 ];
 

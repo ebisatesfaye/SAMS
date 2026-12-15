@@ -30,6 +30,11 @@ export async function getMyStudents(filters) {
   return data.data;
 }
 
+export async function getStudentAttendanceHistory(enrollmentId) {
+  const { data } = await apiClient.get(`/instructor/students/${enrollmentId}/history`);
+  return data.data;
+}
+
 export async function getSchedules(filters) {
   const { data } = await apiClient.get('/instructor/schedules', { params: buildParams(filters) });
   return data.data;
