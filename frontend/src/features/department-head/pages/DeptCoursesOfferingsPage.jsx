@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -7,6 +7,7 @@ import LoadingSpinner from '../../../components/common/LoadingSpinner';
 import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
+import { useRowHighlight } from '../../../hooks/useRowHighlight';
 import {
   assignOfferingInstructor,
   createCourse,
@@ -40,6 +41,8 @@ export default function DeptCoursesOfferingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const { containerRef: tableRef, highlightedIds, highlightRows } = useRowHighlight(!loading);
+  const offeringDetailRef = useRef(null);
 
   // Course form
   const [editCourseId, setEditCourseId] = useState(null);
@@ -86,6 +89,14 @@ export default function DeptCoursesOfferingsPage() {
     loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    if (!selectedOffering?.courseOfferingId) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      offeringDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedOffering?.courseOfferingId]);
+
   async function openOfferingDetails(offering) {
     setSelectedOffering(offering);
     setError('');
@@ -106,16 +117,19 @@ export default function DeptCoursesOfferingsPage() {
         courseTitle: courseForm.courseTitle,
         creditHours: Number(courseForm.creditHours),
       };
+      let createdCourseId = null;
       if (editCourseId) {
         await updateCourse(editCourseId, payload);
         showNotification('success', 'Course updated.');
       } else {
-        await createCourse(payload);
+        const created = await createCourse(payload);
+        createdCourseId = created?.courseId ?? null;
         showNotification('success', 'Course created.');
       }
       setEditCourseId(null);
       setCourseForm({ courseCode: '', courseTitle: '', creditHours: '3' });
       setModalOpen(false);
+      if (createdCourseId) highlightRows([createdCourseId]);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -132,16 +146,19 @@ export default function DeptCoursesOfferingsPage() {
         sectionId: Number(offeringForm.sectionId),
         offeringCode: offeringForm.offeringCode,
       };
+      let createdOfferingId = null;
       if (editOfferingId) {
         await updateCourseOffering(editOfferingId, payload);
         showNotification('success', 'Course offering updated.');
       } else {
-        await createCourseOffering(payload);
+        const created = await createCourseOffering(payload);
+        createdOfferingId = created?.courseOfferingId ?? null;
         showNotification('success', 'Course offering created.');
       }
       setEditOfferingId(null);
       setOfferingForm({ courseId: '', semesterId: '', sectionId: '', offeringCode: '' });
       setModalOpen(false);
+      if (createdOfferingId) highlightRows([createdOfferingId]);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -268,10 +285,11 @@ export default function DeptCoursesOfferingsPage() {
             </form>
           </Modal>
 
-          <div className="card">
+          <div className="card" ref={tableRef}>
             <DataTable
               keyField="courseId"
               emptyMessage="No courses registered yet."
+              highlightedIds={highlightedIds}
               columns={[
                 { key: 'courseCode', header: 'Code' },
                 { key: 'courseTitle', header: 'Title' },
@@ -365,10 +383,11 @@ export default function DeptCoursesOfferingsPage() {
             </form>
           </Modal>
 
-          <div className="card">
+          <div className="card" ref={tableRef}>
             <DataTable
               keyField="courseOfferingId"
               emptyMessage="No course offerings created yet."
+              highlightedIds={highlightedIds}
               columns={[
                 { key: 'offeringCode', header: 'Offering Code' },
                 { key: 'course', header: 'Course', render: (r) => `${r.courseCode} — ${r.courseTitle}` },
@@ -387,12 +406,13 @@ export default function DeptCoursesOfferingsPage() {
                   key: 'actions',
                   header: 'Actions',
                   render: (r) => (
-                    <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                      <Button variant="primary" onClick={() => openOfferingDetails(r)}>
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'nowrap', alignItems: 'center' }}>
+                      <Button variant="primary" className="btn-sm" onClick={() => openOfferingDetails(r)}>
                         Assign & Enroll
                       </Button>
                       <Button
                         variant="secondary"
+                        className="btn-sm"
                         onClick={() => {
                           setError('');
                           setEditOfferingId(r.courseOfferingId);
@@ -402,7 +422,7 @@ export default function DeptCoursesOfferingsPage() {
                       >
                         Edit
                       </Button>
-                      <Button variant="secondary" onClick={async () => { await toggleCourseOfferingActive(r.courseOfferingId, !r.isActive); await loadAll(); }}>
+                      <Button variant="secondary" className="btn-sm" onClick={async () => { await toggleCourseOfferingActive(r.courseOfferingId, !r.isActive); await loadAll(); }}>
                         {r.isActive ? 'Deactivate' : 'Activate'}
                       </Button>
                     </div>
@@ -414,7 +434,7 @@ export default function DeptCoursesOfferingsPage() {
           </div>
 
           {selectedOffering && (
-            <div className="card">
+            <div className="card" ref={offeringDetailRef}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                 <h2 style={{ margin: 0, fontSize: '1.08rem' }}>
                   Manage {selectedOffering.offeringCode} ({selectedOffering.courseCode} — {selectedOffering.sectionName})
