@@ -7,6 +7,7 @@ import LoadingSpinner from '../../../components/common/LoadingSpinner';
 import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
+import { useRowHighlight } from '../../../hooks/useRowHighlight';
 import {
   createBatch,
   createSection,
@@ -33,6 +34,7 @@ export default function DeptAcademicPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const { containerRef: tableRef, highlightedIds, highlightRows } = useRowHighlight(!loading);
 
   // Batch form
   const [editBatchId, setEditBatchId] = useState(null);
@@ -81,16 +83,19 @@ export default function DeptAcademicPage() {
     setError('');
     try {
       const payload = { academicYearId: Number(batchForm.academicYearId), batchName: batchForm.batchName };
+      let createdBatchId = null;
       if (editBatchId) {
         await updateBatch(editBatchId, payload);
         showNotification('success', 'Batch updated.');
       } else {
-        await createBatch(payload);
+        const created = await createBatch(payload);
+        createdBatchId = created?.batchId ?? null;
         showNotification('success', 'Batch created.');
       }
       setEditBatchId(null);
       setBatchForm({ academicYearId: '', batchName: '' });
       setModalOpen(false);
+      if (createdBatchId) highlightRows([createdBatchId]);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -102,16 +107,19 @@ export default function DeptAcademicPage() {
     setError('');
     try {
       const payload = { batchId: Number(sectionForm.batchId), sectionName: sectionForm.sectionName };
+      let createdSectionId = null;
       if (editSectionId) {
         await updateSection(editSectionId, payload);
         showNotification('success', 'Section updated.');
       } else {
-        await createSection(payload);
+        const created = await createSection(payload);
+        createdSectionId = created?.sectionId ?? null;
         showNotification('success', 'Section created.');
       }
       setEditSectionId(null);
       setSectionForm({ batchId: '', sectionName: '' });
       setModalOpen(false);
+      if (createdSectionId) highlightRows([createdSectionId]);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -128,16 +136,19 @@ export default function DeptAcademicPage() {
         startDate: semesterForm.startDate,
         endDate: semesterForm.endDate,
       };
+      let createdSemesterId = null;
       if (editSemesterId) {
         await updateSemester(editSemesterId, payload);
         showNotification('success', 'Semester updated.');
       } else {
-        await createSemester(payload);
+        const created = await createSemester(payload);
+        createdSemesterId = created?.semesterId ?? null;
         showNotification('success', 'Semester created.');
       }
       setEditSemesterId(null);
       setSemesterForm({ academicYearId: '', semesterName: '', startDate: '', endDate: '' });
       setModalOpen(false);
+      if (createdSemesterId) highlightRows([createdSemesterId]);
       await loadAll();
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
@@ -255,10 +266,11 @@ export default function DeptAcademicPage() {
                 </form>
               </Modal>
 
-              <div className="card">
+              <div className="card" ref={tableRef}>
                 <DataTable
                   keyField="batchId"
                   emptyMessage="No batches registered yet."
+                  highlightedIds={highlightedIds}
                   columns={[
                     { key: 'batchName', header: 'Batch Name' },
                     { key: 'academicYearName', header: 'Academic Year' },
@@ -349,10 +361,11 @@ export default function DeptAcademicPage() {
                 </form>
               </Modal>
 
-              <div className="card">
+              <div className="card" ref={tableRef}>
                 <DataTable
                   keyField="sectionId"
                   emptyMessage="No sections registered yet."
+                  highlightedIds={highlightedIds}
                   columns={[
                     { key: 'sectionName', header: 'Section' },
                     { key: 'batchName', header: 'Batch' },
@@ -460,10 +473,11 @@ export default function DeptAcademicPage() {
                 </form>
               </Modal>
 
-              <div className="card">
+              <div className="card" ref={tableRef}>
                 <DataTable
                   keyField="semesterId"
                   emptyMessage="No semesters registered yet."
+                  highlightedIds={highlightedIds}
                   columns={[
                     { key: 'semesterName', header: 'Semester' },
                     { key: 'academicYearName', header: 'Academic Year' },

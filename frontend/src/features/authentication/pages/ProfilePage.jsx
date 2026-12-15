@@ -106,103 +106,95 @@ export default function ProfilePage() {
         subtitle="View your account details, update personal contact information, and change your password."
       />
 
-      {profile && (
+      <div className="profile-grid">
         <div className="card">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem', fontSize: '0.92rem' }}>
-            <div>
-              <strong>Email:</strong> {profile.email}
+          <h2 style={{ marginTop: 0, fontSize: '1.08rem' }}>Profile Information</h2>
+          {profileError && (
+            <div style={{ marginBottom: '1rem' }}>
+              <AlertBanner type="error" message={profileError} onClose={() => setProfileError('')} />
             </div>
-            <div>
-              <strong>Department ID:</strong> {profile.departmentId ?? 'Institution-wide'}
+          )}
+          <form onSubmit={handleProfileSubmit}>
+            <div className="form-field">
+              <label htmlFor="profileEmail">Email</label>
+              <input
+                id="profileEmail"
+                type="email"
+                value={profile?.email ?? ''}
+                disabled
+                readOnly
+                style={{ backgroundColor: '#f8fafc', color: 'var(--text-secondary)', cursor: 'not-allowed' }}
+              />
             </div>
-            <div>
-              <strong>Roles:</strong>{' '}
-              {(profile.roles ?? []).map((r) => (
-                <span key={r.roleId} className="badge" style={{ marginRight: '0.35rem' }}>
-                  {r.roleName}
-                </span>
-              ))}
-            </div>
-          </div>
+            <FormField
+              id="profileFirstName"
+              label="First Name"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              required
+            />
+            <FormField
+              id="profileMiddleName"
+              label="Middle Name"
+              value={middleName}
+              onChange={(e) => setMiddleName(e.target.value)}
+            />
+            <FormField
+              id="profileLastName"
+              label="Last Name"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              required
+            />
+            <FormField
+              id="profilePhoneNumber"
+              label="Phone Number"
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+            />
+            <Button type="submit" disabled={savingProfile}>
+              {savingProfile ? 'Saving...' : 'Save Profile'}
+            </Button>
+          </form>
         </div>
-      )}
 
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.08rem' }}>Profile Information</h2>
-        {profileError && (
-          <div style={{ marginBottom: '1rem' }}>
-            <AlertBanner type="error" message={profileError} onClose={() => setProfileError('')} />
-          </div>
-        )}
-        <form onSubmit={handleProfileSubmit} style={{ maxWidth: '520px' }}>
-          <FormField
-            id="profileFirstName"
-            label="First Name"
-            value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-            required
-          />
-          <FormField
-            id="profileMiddleName"
-            label="Middle Name"
-            value={middleName}
-            onChange={(e) => setMiddleName(e.target.value)}
-          />
-          <FormField
-            id="profileLastName"
-            label="Last Name"
-            value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
-            required
-          />
-          <FormField
-            id="profilePhoneNumber"
-            label="Phone Number"
-            value={phoneNumber}
-            onChange={(e) => setPhoneNumber(e.target.value)}
-          />
-          <Button type="submit" disabled={savingProfile}>
-            {savingProfile ? 'Saving...' : 'Save Profile'}
-          </Button>
-        </form>
-      </div>
-
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.08rem' }}>Change Password</h2>
-        {passwordError && (
-          <div style={{ marginBottom: '1rem' }}>
-            <AlertBanner type="error" message={passwordError} onClose={() => setPasswordError('')} />
-          </div>
-        )}
-        <form onSubmit={handlePasswordSubmit} style={{ maxWidth: '520px' }}>
-          <FormField
-            id="profileCurrentPassword"
-            label="Current Password"
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            required
-          />
-          <FormField
-            id="profileNewPassword"
-            label="New Password (min 8 characters)"
-            type="password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            required
-          />
-          <FormField
-            id="profileConfirmPassword"
-            label="Confirm New Password"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            required
-          />
-          <Button type="submit" disabled={changingPassword}>
-            {changingPassword ? 'Updating...' : 'Update Password'}
-          </Button>
-        </form>
+        <div className="card">
+          <h2 style={{ marginTop: 0, fontSize: '1.08rem' }}>Change Password</h2>
+          {passwordError && (
+            <div style={{ marginBottom: '1rem' }}>
+              <AlertBanner type="error" message={passwordError} onClose={() => setPasswordError('')} />
+            </div>
+          )}
+          <form onSubmit={handlePasswordSubmit}>
+            <FormField
+              id="profileCurrentPassword"
+              label="Current Password"
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+            />
+            <FormField
+              id="profileNewPassword"
+              label="New Password (min 8 characters)"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+            />
+            <FormField
+              id="profileConfirmPassword"
+              label="Confirm New Password"
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+            />
+            <Button type="submit" disabled={changingPassword}>
+              {changingPassword ? 'Updating...' : 'Update Password'}
+            </Button>
+          </form>
+        </div>
       </div>
     </section>
   );
