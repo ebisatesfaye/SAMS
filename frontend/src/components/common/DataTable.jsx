@@ -26,12 +26,14 @@ export default function DataTable({
             </tr>
           ) : (
             rows.map((row, index) => {
-              const rowKey = row[keyField] ?? index;
-              const isHighlighted = row[keyField] !== undefined && highlightedSet.has(String(row[keyField]));
+              const rawId = typeof keyField === 'function' ? keyField(row, index) : row[keyField];
+              const rowKey = rawId ?? index;
+              const isHighlighted =
+                rawId !== undefined && rawId !== null && highlightedSet.has(String(rawId));
               return (
                 <tr
                   key={rowKey}
-                  data-row-id={row[keyField]}
+                  data-row-id={rawId}
                   className={isHighlighted ? 'row-highlight' : undefined}
                 >
                   {columns.map((column) => (

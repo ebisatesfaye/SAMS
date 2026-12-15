@@ -257,76 +257,122 @@ export default function DashboardPage() {
   }
 
   if (isInstructor) {
+    const profileMeta = instData?.profile
+      ? [
+          instData.profile.employeeNumber ? `ID: ${instData.profile.employeeNumber}` : '',
+          instData.profile.departmentName || '',
+        ]
+          .filter(Boolean)
+          .join(' • ')
+      : '';
+
     return (
       <section style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
         <PageHeader
           title="Instructor Dashboard"
-          subtitle={`Welcome back, ${instData?.profile?.fullName ?? displayName}!`}
+          subtitle={`Welcome back, ${instData?.profile?.fullName ?? displayName}!${profileMeta ? ` (${profileMeta})` : ''}`}
+          action={
+            <div className="quick-actions-bar">
+              <Link to="/instructor/attendance">
+                <Button>Start Attendance</Button>
+              </Link>
+              <Link to="/instructor/classes">
+                <Button variant="secondary">My Schedules</Button>
+              </Link>
+              <Link to="/instructor/reports">
+                <Button variant="secondary">Reports</Button>
+              </Link>
+            </div>
+          }
         />
 
         {error && <AlertBanner type="error" message={error} />}
         {loading && <LoadingSpinner label="Loading Instructor overview..." />}
 
+        {instData?.openSessionsCount > 0 && (
+          <div className="alert-banner alert-warning">
+            <span>
+              You have <strong>{instData.openSessionsCount}</strong> open attendance session(s) awaiting completion.
+            </span>
+            <Link to="/instructor/attendance?status=Open">
+              <Button variant="secondary" style={{ fontSize: '0.82rem', padding: '0.35rem 0.75rem' }}>
+                Resume Open Sessions
+              </Button>
+            </Link>
+          </div>
+        )}
+
         <div className="kpi-grid">
-          <div className="kpi-card kpi-blue">
-            <div className="kpi-icon">
-              <NavIcon name="courses" size={24} />
-            </div>
-            <div>
-              <div className="kpi-value">{instData?.myCourses ?? 0}</div>
-              <div className="kpi-label">My Courses</div>
-            </div>
-          </div>
-
-          <div className="kpi-card kpi-green">
-            <div className="kpi-icon">
-              <NavIcon name="users" size={24} />
-            </div>
-            <div>
-              <div className="kpi-value">{instData?.totalStudents ?? 0}</div>
-              <div className="kpi-label">Total Students</div>
-            </div>
-          </div>
-
-          <div className="kpi-card kpi-amber">
-            <div className="kpi-icon">
-              <NavIcon name="calendar" size={24} />
-            </div>
-            <div>
-              <div className="kpi-value">{instData?.upcomingClassesCount ?? 0}</div>
-              <div className="kpi-label">Upcoming Classes</div>
-            </div>
-          </div>
-
-          <div className="kpi-card kpi-purple">
-            <div className="kpi-icon">
-              <NavIcon name="attendance" size={24} />
-            </div>
-            <div>
-              <div className="kpi-value">
-                {instData ? `${instData.attendanceRatePercent}%` : '0%'}
+          <Link to="/instructor/courses" className="kpi-card-link">
+            <div className="kpi-card kpi-blue">
+              <div className="kpi-icon">
+                <NavIcon name="courses" size={24} />
               </div>
-              <div className="kpi-label">Attendance Rate</div>
+              <div>
+                <div className="kpi-value">{instData?.myCourses ?? 0}</div>
+                <div className="kpi-label">My Courses</div>
+                <div className="kpi-sub">{instData?.profile?.departmentName || 'Assigned offerings'}</div>
+              </div>
             </div>
-          </div>
+          </Link>
+
+          <Link to="/instructor/students" className="kpi-card-link">
+            <div className="kpi-card kpi-green">
+              <div className="kpi-icon">
+                <NavIcon name="users" size={24} />
+              </div>
+              <div>
+                <div className="kpi-value">{instData?.totalStudents ?? 0}</div>
+                <div className="kpi-label">Total Students</div>
+                <div className="kpi-sub">Active enrollments</div>
+              </div>
+            </div>
+          </Link>
+
+          <Link to="/instructor/classes" className="kpi-card-link">
+            <div className="kpi-card kpi-amber">
+              <div className="kpi-icon">
+                <NavIcon name="calendar" size={24} />
+              </div>
+              <div>
+                <div className="kpi-value">{instData?.upcomingClassesCount ?? 0}</div>
+                <div className="kpi-label">Upcoming Classes</div>
+                <div className="kpi-sub">Next 14 days</div>
+              </div>
+            </div>
+          </Link>
+
+          <Link to="/instructor/reports" className="kpi-card-link">
+            <div className="kpi-card kpi-purple">
+              <div className="kpi-icon">
+                <NavIcon name="attendance" size={24} />
+              </div>
+              <div>
+                <div className="kpi-value">
+                  {instData ? `${instData.attendanceRatePercent}%` : '0%'}
+                </div>
+                <div className="kpi-label">Attendance Rate</div>
+                <div className="kpi-sub">
+                  {instData ? `${instData.openSessionsCount} open session(s)` : ''}
+                </div>
+              </div>
+            </div>
+          </Link>
         </div>
 
         <div className="dashboard-split">
           <div className="card">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.9rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', marginBottom: '0.9rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span style={{ color: 'var(--nav-active)' }}>
                   <NavIcon name="clock" size={20} />
                 </span>
                 <h2 style={{ margin: 0, fontSize: '1.08rem' }}>Recent Activities</h2>
               </div>
-              <Link to="/instructor/notifications" style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--nav-active)' }}>
-                View All →
-              </Link>
             </div>
 
             <DataTable
-              keyField="timestampUtc"
+              keyField={(row, idx) => `${row.timestampUtc}-${row.activity}-${idx}`}
               emptyMessage="No recent teaching or attendance activities recorded yet."
               columns={[
                 {
@@ -365,8 +411,11 @@ export default function DashboardPage() {
               </p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                {instData.upcomingClasses.slice(0, 4).map((cls) => {
+                {instData.upcomingClasses.slice(0, 5).map((cls) => {
                   const dateParts = formatMonthDayParts(cls.nextDate);
+                  const targetUrl = cls.existingSessionId
+                    ? `/instructor/attendance?sessionId=${cls.existingSessionId}`
+                    : `/instructor/attendance?scheduleId=${cls.scheduleId}&date=${cls.nextDate}`;
                   return (
                     <div
                       key={`${cls.scheduleId}-${cls.nextDate}`}
@@ -403,10 +452,11 @@ export default function DashboardPage() {
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
                           {cls.startTime.slice(0, 5)} – {cls.endTime.slice(0, 5)}
                           {cls.room ? ` • ${cls.room}` : ''}
+                          {cls.existingSessionStatus ? ` • ${cls.existingSessionStatus}` : ''}
                         </div>
                       </div>
-                      <Link to={`/instructor/attendance?scheduleId=${cls.scheduleId}`}>
-                        <Button variant="secondary" style={{ fontSize: '0.78rem', padding: '0.35rem 0.6rem' }}>
+                      <Link to={targetUrl}>
+                        <Button variant={cls.hasSessionOnNextDate ? 'secondary' : 'primary'} style={{ fontSize: '0.78rem', padding: '0.35rem 0.65rem' }}>
                           {cls.hasSessionOnNextDate ? 'Open' : 'Take'}
                         </Button>
                       </Link>

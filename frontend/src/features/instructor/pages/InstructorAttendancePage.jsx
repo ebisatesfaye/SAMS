@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
 import FormField from '../../../components/common/FormField';
 import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import {
   correctAttendanceRecord,
@@ -15,23 +16,27 @@ import {
   getSchedules,
   saveAttendanceRecords,
 } from '../services/instructorService';
+import { getLocalTodayDate, statusBadgeStyle } from '../utils/instructorUi';
 
 const STATUS_OPTIONS = ['Present', 'Absent', 'Late'];
 
-function statusBadgeStyle(status) {
-  if (status === 'Present') {
-    return { background: 'var(--success-bg)', color: 'var(--success)' };
-  }
-  if (status === 'Absent') {
-    return { background: 'var(--danger-bg)', color: 'var(--danger)' };
-  }
-  return { background: 'var(--warning-bg)', color: 'var(--warning)' };
+function getIsoWeekdayFromDate(dateStr) {
+  if (!dateStr) return null;
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  const jsDay = d.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+  return jsDay === 0 ? 7 : jsDay;
 }
 
 export default function InstructorAttendancePage() {
   const [searchParams] = useSearchParams();
   const queryOfferingId = searchParams.get('offeringId') || '';
   const queryScheduleId = searchParams.get('scheduleId') || '';
+  const querySessionId = searchParams.get('sessionId') || '';
+  const queryDate = searchParams.get('date') || '';
+  const queryStatus = searchParams.get('status') || '';
+  const lastAutoOpenedSessionIdRef = useRef('');
 
   const [courses, setCourses] = useState([]);
   const [schedules, setSchedules] = useState([]);
@@ -42,15 +47,21 @@ export default function InstructorAttendancePage() {
   const [startForm, setStartForm] = useState({
     courseOfferingId: queryOfferingId,
     scheduleId: queryScheduleId,
-    sessionDate: new Date().toISOString().slice(0, 10),
+    sessionDate: queryDate || getLocalTodayDate(),
+    startTime: '',
   });
 
   const [filters, setFilters] = useState({
     courseOfferingId: queryOfferingId,
     fromDate: '',
     toDate: '',
-    status: '',
+    status: queryStatus,
   });
+
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [rosterStatusFilter, setRosterStatusFilter] = useState('All');
+  const [completionEndTime, setCompletionEndTime] = useState('');
+  const [existingConflictSessionId, setExistingConflictSessionId] = useState(null);
 
   const [correctionTarget, setCorrectionTarget] = useState(null);
   const [correctionForm, setCorrectionForm] = useState({
@@ -62,7 +73,28 @@ export default function InstructorAttendancePage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [success, setSuccess] = useState('');
+  const [startModalOpen, setStartModalOpen] = useState(
+    Boolean((queryOfferingId || queryScheduleId) && !querySessionId && !queryStatus),
+  );
+
+  const hydrateSession = useCallback((detail) => {
+    setActiveSession(detail);
+    setCorrectionTarget(null);
+    setRosterSearch('');
+    setRosterStatusFilter('All');
+    setCompletionEndTime(detail.session.endTime ? detail.session.endTime.slice(0, 5) : '');
+    setExistingConflictSessionId(null);
+    const map = {};
+    detail.records.forEach((rec) => {
+      map[rec.attendanceRecordId] = {
+        attendanceStatus: rec.attendanceStatus,
+        remarks: rec.remarks || '',
+      };
+    });
+    setDraftRecords(map);
+  }, []);
 
   const loadBase = useCallback(async () => {
     setLoading(true);
@@ -109,31 +141,98 @@ export default function InstructorAttendancePage() {
     loadBase();
   }, [loadBase]);
 
+  useEffect(() => {
+    if (querySessionId && lastAutoOpenedSessionIdRef.current !== querySessionId) {
+      lastAutoOpenedSessionIdRef.current = querySessionId;
+      getAttendanceSessionDetail(Number(querySessionId))
+        .then((detail) => hydrateSession(detail))
+        .catch((err) => setError(err.message || 'Unable to open requested attendance session.'));
+    }
+  }, [querySessionId, hydrateSession]);
+
   const schedulesForSelectedCourse = useMemo(() => {
     if (!startForm.courseOfferingId) return schedules;
     return schedules.filter((s) => String(s.courseOfferingId) === String(startForm.courseOfferingId));
   }, [schedules, startForm.courseOfferingId]);
 
-  function hydrateSession(detail) {
-    setActiveSession(detail);
-    setCorrectionTarget(null);
-    const map = {};
-    detail.records.forEach((rec) => {
-      map[rec.attendanceRecordId] = {
-        attendanceStatus: rec.attendanceStatus,
-        remarks: rec.remarks || '',
-      };
+  const selectedSchedule = useMemo(
+    () => schedules.find((s) => String(s.scheduleId) === String(startForm.scheduleId)) || null,
+    [schedules, startForm.scheduleId],
+  );
+
+  const weekdayMismatchWarning = useMemo(() => {
+    if (!selectedSchedule || !startForm.sessionDate) return '';
+    const pickedDay = getIsoWeekdayFromDate(startForm.sessionDate);
+    if (pickedDay && pickedDay !== selectedSchedule.dayOfWeek) {
+      return `Note: ${startForm.sessionDate} is not a ${selectedSchedule.dayName}. Verify the selected schedule or date.`;
+    }
+    return '';
+  }, [selectedSchedule, startForm.sessionDate]);
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (!activeSession || activeSession.session.sessionStatus !== 'Open') return false;
+    return activeSession.records.some((r) => {
+      const draft = draftRecords[r.attendanceRecordId];
+      if (!draft) return false;
+      return draft.attendanceStatus !== r.attendanceStatus || (draft.remarks || '') !== (r.remarks || '');
     });
-    setDraftRecords(map);
+  }, [activeSession, draftRecords]);
+
+  const filteredSessionRecords = useMemo(() => {
+    if (!activeSession) return [];
+    const term = rosterSearch.trim().toLowerCase();
+    const isOpen = activeSession.session.sessionStatus === 'Open';
+    return activeSession.records.filter((rec) => {
+      const currentStatus = isOpen
+        ? (draftRecords[rec.attendanceRecordId]?.attendanceStatus || rec.attendanceStatus)
+        : rec.attendanceStatus;
+      if (rosterStatusFilter !== 'All' && currentStatus !== rosterStatusFilter) return false;
+      if (!term) return true;
+      return (
+        rec.studentNumber.toLowerCase().includes(term) ||
+        rec.studentName.toLowerCase().includes(term)
+      );
+    });
+  }, [activeSession, draftRecords, rosterSearch, rosterStatusFilter]);
+
+  async function openExistingSession(sessionId) {
+    setError('');
+    setModalError('');
+    setSuccess('');
+    setStartModalOpen(false);
+    setSubmitting(true);
+    try {
+      const detail = await getAttendanceSessionDetail(sessionId);
+      hydrateSession(detail);
+    } catch (err) {
+      setError(err.message || 'Unable to load session details.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function openStartModal() {
+    setModalError('');
+    setExistingConflictSessionId(null);
+    setStartModalOpen(true);
+  }
+
+  function closeStartModal() {
+    if (submitting) return;
+    setStartModalOpen(false);
+    setModalError('');
+    setExistingConflictSessionId(null);
   }
 
   async function handleStartSession(e) {
     e.preventDefault();
     setError('');
+    setModalError('');
     setSuccess('');
+    setExistingConflictSessionId(null);
 
     if (!startForm.scheduleId) {
-      setError('Select an active class schedule first. Create a schedule under My Classes if none exists.');
+      setModalError('Select an active class schedule first. Create a schedule under My Classes if none exists.');
       return;
     }
 
@@ -142,26 +241,25 @@ export default function InstructorAttendancePage() {
       const created = await createAttendanceSession({
         scheduleId: Number(startForm.scheduleId),
         sessionDate: startForm.sessionDate,
+        startTime: startForm.startTime ? `${startForm.startTime}:00` : null,
       });
+      setStartModalOpen(false);
       hydrateSession(created);
       setSuccess('Attendance session started with all enrolled students marked Present.');
       await loadBase();
     } catch (err) {
-      setError(err.message || 'Unable to create attendance session.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function openExistingSession(sessionId) {
-    setError('');
-    setSuccess('');
-    setSubmitting(true);
-    try {
-      const detail = await getAttendanceSessionDetail(sessionId);
-      hydrateSession(detail);
-    } catch (err) {
-      setError(err.message || 'Unable to load session details.');
+      const msg = err.message || 'Unable to create attendance session.';
+      setModalError(msg);
+      if (selectedSchedule) {
+        const match = sessions.find(
+          (s) =>
+            s.courseOfferingId === selectedSchedule.courseOfferingId &&
+            s.sessionDate === startForm.sessionDate,
+        );
+        if (match) {
+          setExistingConflictSessionId(match.attendanceSessionId);
+        }
+      }
     } finally {
       setSubmitting(false);
     }
@@ -212,8 +310,10 @@ export default function InstructorAttendancePage() {
         attendanceStatus: draftRecords[r.attendanceRecordId]?.attendanceStatus || r.attendanceStatus,
         remarks: draftRecords[r.attendanceRecordId]?.remarks?.trim() || null,
       }));
-      const updated = await saveAttendanceRecords(activeSession.session.AttendanceSessionId || activeSession.session.attendanceSessionId, {
+      const sessionId = activeSession.session.attendanceSessionId;
+      const updated = await saveAttendanceRecords(sessionId, {
         completeSession,
+        endTime: completeSession && completionEndTime ? `${completionEndTime}:00` : null,
         records: recordsPayload,
       });
       hydrateSession(updated);
@@ -292,80 +392,143 @@ export default function InstructorAttendancePage() {
       <PageHeader
         title="Attendance Management & History"
         subtitle="Start scheduled class attendance sessions (default Present), save/complete sessions, and record audited corrections."
+        action={
+          <Button onClick={openStartModal} disabled={courses.length === 0}>
+            Start Attendance Session
+          </Button>
+        }
       />
 
       {error && <AlertBanner type="error" message={error} onClose={() => setError('')} />}
       {success && <AlertBanner type="success" message={success} onClose={() => setSuccess('')} />}
 
-      <form className="card" onSubmit={handleStartSession}>
-        <h2 style={{ margin: '0 0 0.85rem', fontSize: '1.05rem' }}>Start New Attendance Session</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem', alignItems: 'end' }}>
-          <FormField label="Assigned Course Offering" htmlFor="att-offering" required>
-            <select
-              id="att-offering"
-              className="field-input"
-              value={startForm.courseOfferingId}
-              onChange={(e) => {
-                const nextOfferingId = e.target.value;
-                const firstSchedule = schedules.find((s) => String(s.courseOfferingId) === nextOfferingId);
-                setStartForm((prev) => ({
-                  ...prev,
-                  courseOfferingId: nextOfferingId,
-                  scheduleId: firstSchedule ? String(firstSchedule.scheduleId) : '',
-                }));
-              }}
-              required
-            >
-              <option value="">Select Course Offering</option>
-              {courses.map((c) => (
-                <option key={c.courseOfferingId} value={c.courseOfferingId}>
-                  {c.courseCode} — {c.sectionName} ({c.offeringCode})
-                </option>
-              ))}
-            </select>
-          </FormField>
+      <Modal
+        open={startModalOpen}
+        title="Start New Attendance Session"
+        onClose={closeStartModal}
+      >
+        {modalError && (
+          <div className="alert-banner alert-error" role="alert" style={{ marginBottom: '1rem' }}>
+            <span>{modalError}</span>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              {existingConflictSessionId && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  style={{ fontSize: '0.8rem', padding: '0.3rem 0.65rem' }}
+                  onClick={() => openExistingSession(existingConflictSessionId)}
+                >
+                  Open Existing Session
+                </Button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setModalError('');
+                  setExistingConflictSessionId(null);
+                }}
+                aria-label="Dismiss notification"
+                style={{ background: 'transparent', border: 'none', color: 'inherit', fontWeight: 700, cursor: 'pointer' }}
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
 
-          <FormField label="Class Schedule" htmlFor="att-schedule" required>
-            <select
-              id="att-schedule"
-              className="field-input"
-              value={startForm.scheduleId}
-              onChange={(e) => setStartForm((prev) => ({ ...prev, scheduleId: e.target.value }))}
-              required
-            >
-              <option value="">Select Schedule</option>
-              {schedulesForSelectedCourse.map((s) => (
-                <option key={s.scheduleId} value={s.scheduleId}>
-                  {s.dayName} ({s.startTime.slice(0, 5)}–{s.endTime.slice(0, 5)}) {s.room ? `• ${s.room}` : ''}
-                </option>
-              ))}
-            </select>
-          </FormField>
+        <form onSubmit={handleStartSession} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
+            <FormField label="Assigned Course Offering" htmlFor="att-offering" required>
+              <select
+                id="att-offering"
+                className="field-input"
+                value={startForm.courseOfferingId}
+                onChange={(e) => {
+                  const nextOfferingId = e.target.value;
+                  const firstSchedule = schedules.find((s) => String(s.courseOfferingId) === nextOfferingId);
+                  setStartForm((prev) => ({
+                    ...prev,
+                    courseOfferingId: nextOfferingId,
+                    scheduleId: firstSchedule ? String(firstSchedule.scheduleId) : '',
+                  }));
+                }}
+                required
+              >
+                <option value="">Select Course Offering</option>
+                {courses.map((c) => (
+                  <option key={c.courseOfferingId} value={c.courseOfferingId}>
+                    {c.courseCode} — {c.sectionName} ({c.offeringCode})
+                  </option>
+                ))}
+              </select>
+            </FormField>
 
-          <FormField label="Session Date" htmlFor="att-date" required>
-            <input
-              id="att-date"
-              type="date"
-              className="field-input"
-              value={startForm.sessionDate}
-              onChange={(e) => setStartForm((prev) => ({ ...prev, sessionDate: e.target.value }))}
-              required
-            />
-          </FormField>
+            <FormField label="Class Schedule" htmlFor="att-schedule" required>
+              <select
+                id="att-schedule"
+                className="field-input"
+                value={startForm.scheduleId}
+                onChange={(e) => setStartForm((prev) => ({ ...prev, scheduleId: e.target.value }))}
+                required
+              >
+                <option value="">Select Schedule</option>
+                {schedulesForSelectedCourse.map((s) => (
+                  <option key={s.scheduleId} value={s.scheduleId}>
+                    {s.dayName} ({s.startTime.slice(0, 5)}–{s.endTime.slice(0, 5)}) {s.room ? `• ${s.room}` : ''}
+                  </option>
+                ))}
+              </select>
+            </FormField>
 
-          <div>
+            <FormField label="Session Date" htmlFor="att-date" required>
+              <input
+                id="att-date"
+                type="date"
+                className="field-input"
+                value={startForm.sessionDate}
+                onChange={(e) => setStartForm((prev) => ({ ...prev, sessionDate: e.target.value }))}
+                required
+              />
+            </FormField>
+
+            <FormField label="Start Time (Optional)" htmlFor="att-start-time">
+              <input
+                id="att-start-time"
+                type="time"
+                className="field-input"
+                value={startForm.startTime}
+                onChange={(e) => setStartForm((prev) => ({ ...prev, startTime: e.target.value }))}
+              />
+            </FormField>
+          </div>
+
+          {selectedSchedule && (
+            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+              Schedule effective window: {selectedSchedule.effectiveFrom} → {selectedSchedule.effectiveTo || 'Open'}
+            </p>
+          )}
+          {weekdayMismatchWarning && (
+            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--warning)', fontWeight: 600 }}>
+              {weekdayMismatchWarning}
+            </p>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border-color)' }}>
+            <Button type="button" variant="secondary" onClick={closeStartModal} disabled={submitting}>
+              Cancel
+            </Button>
             <Button type="submit" disabled={submitting || !startForm.scheduleId}>
               {submitting ? 'Opening...' : 'Start Attendance Session'}
             </Button>
           </div>
-        </div>
-      </form>
+        </form>
+      </Modal>
 
       {activeSession && (
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, fontSize: '1.12rem' }}>
                   {activeSession.session.courseCode} — {activeSession.session.courseTitle} ({activeSession.session.sectionName})
                 </h2>
@@ -378,6 +541,11 @@ export default function InstructorAttendancePage() {
                 >
                   {activeSession.session.sessionStatus}
                 </span>
+                {hasUnsavedChanges && (
+                  <span className="badge" style={{ background: 'var(--warning-bg)', color: 'var(--warning)' }}>
+                    Unsaved changes
+                  </span>
+                )}
               </div>
               <p style={{ margin: '0.25rem 0 0', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
                 Date: {activeSession.session.sessionDate} • Time: {activeSession.session.startTime.slice(0, 5)}
@@ -395,11 +563,20 @@ export default function InstructorAttendancePage() {
           </div>
 
           {activeSession.session.sessionStatus === 'Open' && (
-            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', padding: '0.65rem 0.85rem', background: '#f8fafc', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
               <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
                 All enrolled students start marked as Present. Adjust Absent or Late students before saving.
               </span>
-              <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="time"
+                  className="field-input"
+                  style={{ width: 'auto', padding: '0.38rem 0.55rem', fontSize: '0.84rem' }}
+                  value={completionEndTime}
+                  onChange={(e) => setCompletionEndTime(e.target.value)}
+                  aria-label="Session end time"
+                  title="Optional end time when completing"
+                />
                 <Button type="button" variant="secondary" onClick={markAllPresent} disabled={submitting}>
                   Mark All Present
                 </Button>
@@ -413,6 +590,30 @@ export default function InstructorAttendancePage() {
             </div>
           )}
 
+          <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
+            <input
+              type="search"
+              className="field-input"
+              style={{ maxWidth: '280px' }}
+              placeholder="Search student ID or name..."
+              value={rosterSearch}
+              onChange={(e) => setRosterSearch(e.target.value)}
+            />
+            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+              {['All', ...STATUS_OPTIONS].map((st) => (
+                <Button
+                  key={st}
+                  type="button"
+                  variant={rosterStatusFilter === st ? 'primary' : 'secondary'}
+                  style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+                  onClick={() => setRosterStatusFilter(st)}
+                >
+                  {st}
+                </Button>
+              ))}
+            </div>
+          </div>
+
           <div className="table-wrapper">
             <table className="data-table">
               <thead>
@@ -425,87 +626,97 @@ export default function InstructorAttendancePage() {
                 </tr>
               </thead>
               <tbody>
-                {activeSession.records.map((rec) => {
-                  const isOpen = activeSession.session.sessionStatus === 'Open';
-                  const currentStatus = isOpen
-                    ? (draftRecords[rec.attendanceRecordId]?.attendanceStatus || rec.attendanceStatus)
-                    : rec.attendanceStatus;
-                  const currentRemarks = isOpen
-                    ? (draftRecords[rec.attendanceRecordId]?.remarks ?? '')
-                    : (rec.remarks || '—');
+                {filteredSessionRecords.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '1.25rem' }}>
+                      No students match the current roll-call filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredSessionRecords.map((rec) => {
+                    const isOpen = activeSession.session.sessionStatus === 'Open';
+                    const currentStatus = isOpen
+                      ? (draftRecords[rec.attendanceRecordId]?.attendanceStatus || rec.attendanceStatus)
+                      : rec.attendanceStatus;
+                    const currentRemarks = isOpen
+                      ? (draftRecords[rec.attendanceRecordId]?.remarks ?? '')
+                      : (rec.remarks || '—');
 
-                  return (
-                    <tr key={rec.attendanceRecordId}>
-                      <td><strong>{rec.studentNumber}</strong></td>
-                      <td>{rec.studentName}</td>
-                      <td>
-                        {isOpen ? (
-                          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                            {STATUS_OPTIONS.map((opt) => {
-                              const selected = currentStatus === opt;
-                              return (
-                                <button
-                                  key={opt}
-                                  type="button"
-                                  onClick={() => setRecordStatus(rec.attendanceRecordId, opt)}
-                                  style={{
-                                    padding: '0.3rem 0.65rem',
-                                    borderRadius: '6px',
-                                    border: selected ? '1px solid transparent' : '1px solid var(--border-color)',
-                                    cursor: 'pointer',
-                                    fontWeight: selected ? 700 : 500,
-                                    fontSize: '0.82rem',
-                                    background: selected ? statusBadgeStyle(opt).background : '#ffffff',
-                                    color: selected ? statusBadgeStyle(opt).color : 'var(--text-secondary)',
-                                  }}
-                                >
-                                  {opt}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <span className="badge" style={statusBadgeStyle(currentStatus)}>
-                            {currentStatus}
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        {isOpen ? (
-                          <input
-                            type="text"
-                            className="field-input"
-                            style={{ minWidth: '170px', padding: '0.35rem 0.55rem' }}
-                            maxLength={250}
-                            placeholder="Optional note..."
-                            value={currentRemarks}
-                            onChange={(e) => setRecordRemarks(rec.attendanceRecordId, e.target.value)}
-                          />
-                        ) : (
-                          <span>{currentRemarks}</span>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                          {!isOpen && (
-                            <Button variant="secondary" onClick={() => beginCorrection(rec)}>
-                              Correct Record
-                            </Button>
-                          )}
-                          {rec.changes?.length > 0 && (
-                            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                              {rec.changes.map((chg) => (
-                                <div key={chg.attendanceChangeId}>
-                                  {chg.previousStatus} → {chg.newStatus}: “{chg.changeReason}” ({chg.changedByName})
-                                </div>
-                              ))}
+                    return (
+                      <tr key={rec.attendanceRecordId}>
+                        <td><strong>{rec.studentNumber}</strong></td>
+                        <td>{rec.studentName}</td>
+                        <td>
+                          {isOpen ? (
+                            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                              {STATUS_OPTIONS.map((opt) => {
+                                const selected = currentStatus === opt;
+                                return (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() => setRecordStatus(rec.attendanceRecordId, opt)}
+                                    style={{
+                                      padding: '0.3rem 0.65rem',
+                                      borderRadius: '6px',
+                                      border: selected ? '1px solid transparent' : '1px solid var(--border-color)',
+                                      cursor: 'pointer',
+                                      fontWeight: selected ? 700 : 500,
+                                      fontSize: '0.82rem',
+                                      background: selected ? statusBadgeStyle(opt).background : '#ffffff',
+                                      color: selected ? statusBadgeStyle(opt).color : 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
                             </div>
+                          ) : (
+                            <span className="badge" style={statusBadgeStyle(currentStatus)}>
+                              {currentStatus}
+                            </span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                        <td>
+                          {isOpen ? (
+                            <input
+                              type="text"
+                              className="field-input"
+                              style={{ minWidth: '170px', padding: '0.35rem 0.55rem' }}
+                              maxLength={250}
+                              placeholder="Optional note..."
+                              value={currentRemarks}
+                              onChange={(e) => setRecordRemarks(rec.attendanceRecordId, e.target.value)}
+                            />
+                          ) : (
+                            <span>{currentRemarks}</span>
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                            {!isOpen && (
+                              <Button variant="secondary" onClick={() => beginCorrection(rec)}>
+                                Correct Record
+                              </Button>
+                            )}
+                            {rec.changes?.length > 0 && (
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                                {rec.changes.map((chg) => (
+                                  <div key={chg.attendanceChangeId}>
+                                    <strong>{chg.previousStatus} → {chg.newStatus}</strong>: “{chg.changeReason}”
+                                    {' '}({chg.changedByName}
+                                    {chg.changedAt ? ` • ${new Date(chg.changedAt).toLocaleString()}` : ''})
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -587,6 +798,7 @@ export default function InstructorAttendancePage() {
             style={{ maxWidth: '260px' }}
             value={filters.courseOfferingId}
             onChange={(e) => setFilters((prev) => ({ ...prev, courseOfferingId: e.target.value }))}
+            aria-label="Filter history by course offering"
           >
             <option value="">All Assigned Offerings</option>
             {courses.map((c) => (
@@ -619,6 +831,7 @@ export default function InstructorAttendancePage() {
             style={{ maxWidth: '165px' }}
             value={filters.status}
             onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
+            aria-label="Filter history by session status"
           >
             <option value="">All Statuses</option>
             <option value="Open">Open</option>
@@ -681,4 +894,3 @@ export default function InstructorAttendancePage() {
     </section>
   );
 }
-

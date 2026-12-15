@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 
-export default function Modal({ isOpen, open, title, onClose, children, maxWidth = '720px' }) {
+export default function Modal({ isOpen, open, title, onClose, wide = false, allowOverflow = false, children, maxWidth = '720px' }) {
   const visible = Boolean(isOpen ?? open);
+  const resolvedMaxWidth = wide ? '860px' : maxWidth;
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -36,7 +37,7 @@ export default function Modal({ isOpen, open, title, onClose, children, maxWidth
         }
       }}
     >
-      <div className="modal-dialog card" style={{ maxWidth }}>
+      <div className={`modal-dialog card${allowOverflow ? ' modal-dialog-overflow' : ''}`} style={{ maxWidth: resolvedMaxWidth }}>
         <div className="modal-header">
           <h2>{title}</h2>
           <button

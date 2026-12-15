@@ -19,7 +19,6 @@ import DeptStudentsPage from '../features/department-head/pages/DeptStudentsPage
 import InstructorAttendancePage from '../features/instructor/pages/InstructorAttendancePage';
 import InstructorClassesPage from '../features/instructor/pages/InstructorClassesPage';
 import InstructorCoursesPage from '../features/instructor/pages/InstructorCoursesPage';
-import InstructorNotificationsPage from '../features/instructor/pages/InstructorNotificationsPage';
 import InstructorReportsPage from '../features/instructor/pages/InstructorReportsPage';
 import InstructorStudentsPage from '../features/instructor/pages/InstructorStudentsPage';
 import StudentsPage from '../features/students/pages/StudentsPage';
@@ -64,7 +63,6 @@ export default function AppRoutes() {
             <Route path="/instructor/attendance" element={<InstructorAttendancePage />} />
             <Route path="/instructor/students" element={<InstructorStudentsPage />} />
             <Route path="/instructor/reports" element={<InstructorReportsPage />} />
-            <Route path="/instructor/notifications" element={<InstructorNotificationsPage />} />
           </Route>
 
           <Route
