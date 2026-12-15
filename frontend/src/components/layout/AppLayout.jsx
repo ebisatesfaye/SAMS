@@ -1,9 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { getInstructorDashboard } from '../../features/instructor/services/instructorService';
-import { useAuth } from '../../hooks/useAuth';
 import { useNotification } from '../../hooks/useNotification';
-import { SYSTEM_ROLES } from '../../utils/roles';
 import AlertBanner from '../common/AlertBanner';
 import Footer from './Footer';
 import Navbar from './Navbar';
@@ -11,42 +8,13 @@ import Sidebar from './Sidebar';
 
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [systemNotifications, setSystemNotifications] = useState([]);
-  const { user } = useAuth();
   const { notification, clearNotification } = useNotification();
-  const roles = user?.roles ?? [];
-  const isInstructor =
-    !roles.includes(SYSTEM_ROLES.SYSTEM_ADMINISTRATOR) &&
-    !roles.includes(SYSTEM_ROLES.DEPARTMENT_HEAD) &&
-    roles.includes(SYSTEM_ROLES.INSTRUCTOR);
-
-  useEffect(() => {
-    if (!isInstructor) return;
-    let active = true;
-
-    getInstructorDashboard()
-      .then((data) => {
-        if (active && data?.notifications) {
-          setSystemNotifications(data.notifications);
-        }
-      })
-      .catch(() => {
-        // Non-fatal in topbar
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [isInstructor]);
 
   return (
     <div className="app-shell">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="app-workspace">
-        <Navbar
-          onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
-          notifications={systemNotifications}
-        />
+        <Navbar onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
         <main className="app-main">
           {notification && (
             <AlertBanner

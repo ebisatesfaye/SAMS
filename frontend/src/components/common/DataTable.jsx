@@ -22,15 +22,19 @@ export default function DataTable({
               </td>
             </tr>
           ) : (
-            rows.map((row, index) => (
-              <tr key={row[keyField] ?? index}>
-                {columns.map((column) => (
-                  <td key={column.key}>
-                    {column.render ? column.render(row) : row[column.key]}
-                  </td>
-                ))}
-              </tr>
-            ))
+            rows.map((row, index) => {
+              const rowKey =
+                typeof keyField === 'function' ? keyField(row, index) : (row[keyField] ?? index);
+              return (
+                <tr key={rowKey}>
+                  {columns.map((column) => (
+                    <td key={column.key}>
+                      {column.render ? column.render(row) : row[column.key]}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>
