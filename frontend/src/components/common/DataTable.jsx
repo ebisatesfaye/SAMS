@@ -3,7 +3,10 @@ export default function DataTable({
   rows,
   keyField = 'id',
   emptyMessage = 'No records available.',
+  highlightedIds = [],
 }) {
+  const highlightedSet = new Set(highlightedIds.map(String));
+
   return (
     <div className="table-wrapper">
       <table className="data-table">
@@ -22,15 +25,23 @@ export default function DataTable({
               </td>
             </tr>
           ) : (
-            rows.map((row, index) => (
-              <tr key={row[keyField] ?? index}>
-                {columns.map((column) => (
-                  <td key={column.key}>
-                    {column.render ? column.render(row) : row[column.key]}
-                  </td>
-                ))}
-              </tr>
-            ))
+            rows.map((row, index) => {
+              const rowKey = row[keyField] ?? index;
+              const isHighlighted = row[keyField] !== undefined && highlightedSet.has(String(row[keyField]));
+              return (
+                <tr
+                  key={rowKey}
+                  data-row-id={row[keyField]}
+                  className={isHighlighted ? 'row-highlight' : undefined}
+                >
+                  {columns.map((column) => (
+                    <td key={column.key}>
+                      {column.render ? column.render(row) : row[column.key]}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>

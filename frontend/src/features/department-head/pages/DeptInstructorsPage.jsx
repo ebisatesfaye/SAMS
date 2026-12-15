@@ -7,6 +7,7 @@ import LoadingSpinner from '../../../components/common/LoadingSpinner';
 import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
+import { useRowHighlight } from '../../../hooks/useRowHighlight';
 import {
   createInstructor,
   getInstructors,
@@ -29,6 +30,7 @@ export default function DeptInstructorsPage() {
   const { showNotification } = useNotification();
   const [instructors, setInstructors] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { containerRef: tableRef, highlightedIds, highlightRows } = useRowHighlight(!loading);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -76,6 +78,7 @@ export default function DeptInstructorsPage() {
     setError('');
     setSubmitting(true);
     try {
+      let createdInstructorId = null;
       if (editId) {
         await updateInstructor(editId, {
           firstName: form.firstName,
@@ -88,7 +91,7 @@ export default function DeptInstructorsPage() {
         });
         showNotification('success', 'Instructor updated successfully.');
       } else {
-        await createInstructor({
+        const created = await createInstructor({
           firstName: form.firstName,
           middleName: form.middleName || null,
           lastName: form.lastName,
@@ -98,12 +101,22 @@ export default function DeptInstructorsPage() {
           hireDate: form.hireDate || null,
           initialPassword: form.initialPassword || null,
         });
+        createdInstructorId = created?.instructorId ?? null;
         showNotification('success', 'Instructor registered and user account created.');
       }
       setEditId(null);
       setForm(EMPTY_FORM);
       setShowForm(false);
-      await loadData();
+      if (createdInstructorId) {
+        highlightRows([createdInstructorId]);
+        if (filters.search.trim() || filters.isActive === 'false') {
+          setFilters({ search: '', isActive: '' });
+        } else {
+          await loadData();
+        }
+      } else {
+        await loadData();
+      }
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
     } finally {
@@ -162,7 +175,7 @@ export default function DeptInstructorsPage() {
         </form>
       </Modal>
 
-      <div className="card">
+      <div className="card" ref={tableRef}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
           <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Instructors Directory</h2>
           <div style={{ display: 'flex', gap: '0.55rem' }}>
@@ -191,6 +204,7 @@ export default function DeptInstructorsPage() {
           <DataTable
             keyField="instructorId"
             emptyMessage="No instructors registered in your department yet."
+            highlightedIds={highlightedIds}
             columns={[
               { key: 'employeeNumber', header: 'Employee #' },
               {

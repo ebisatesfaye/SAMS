@@ -7,6 +7,7 @@ import LoadingSpinner from '../../../components/common/LoadingSpinner';
 import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/common/PageHeader';
 import { useNotification } from '../../../hooks/useNotification';
+import { useRowHighlight } from '../../../hooks/useRowHighlight';
 import {
   bulkImportStudents,
   createStudent,
@@ -33,6 +34,7 @@ export default function DeptStudentsPage() {
   const [sections, setSections] = useState([]);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { containerRef: tableRef, highlightedIds, highlightRows } = useRowHighlight(!loading);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -112,17 +114,34 @@ export default function DeptStudentsPage() {
         enrollmentDate: form.enrollmentDate,
       };
 
+      let createdStudentId = null;
       if (editId) {
         await updateStudent(editId, payload);
         showNotification('success', 'Student updated successfully.');
       } else {
-        await createStudent(payload);
+        const created = await createStudent(payload);
+        createdStudentId = created?.studentId ?? null;
         showNotification('success', 'Student registered successfully.');
       }
       setEditId(null);
       setForm(EMPTY_FORM);
       setActiveForm(null);
-      await loadData();
+      if (createdStudentId) {
+        highlightRows([createdStudentId]);
+        const targetBatchId = sections.find((s) => s.sectionId === payload.sectionId)?.batchId;
+        const hasConflictingFilter =
+          Boolean(filters.search.trim()) ||
+          filters.isActive === 'false' ||
+          (filters.sectionId && Number(filters.sectionId) !== payload.sectionId) ||
+          (filters.batchId && String(targetBatchId ?? '') !== String(filters.batchId));
+        if (hasConflictingFilter) {
+          setFilters({ batchId: '', sectionId: '', search: '', isActive: '' });
+        } else {
+          await loadData();
+        }
+      } else {
+        await loadData();
+      }
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
     } finally {
@@ -173,14 +192,29 @@ export default function DeptStudentsPage() {
 
     setImporting(true);
     try {
+      const targetSectionId = Number(bulkSectionId);
       const result = await bulkImportStudents({
-        sectionId: Number(bulkSectionId),
+        sectionId: targetSectionId,
         students: parsedRows,
       });
+      const importedIds = (result.importedStudents ?? []).map((s) => s.studentId);
       showNotification('success', `Imported ${result.importedCount} student(s) successfully.`);
       setBulkCsvText('');
       setActiveForm(null);
-      await loadData();
+      if (importedIds.length > 0) {
+        highlightRows(importedIds);
+      }
+      const targetBatchId = sections.find((s) => s.sectionId === targetSectionId)?.batchId;
+      const hasConflictingFilter =
+        Boolean(filters.search.trim()) ||
+        filters.isActive === 'false' ||
+        (filters.sectionId && Number(filters.sectionId) !== targetSectionId) ||
+        (filters.batchId && String(targetBatchId ?? '') !== String(filters.batchId));
+      if (hasConflictingFilter) {
+        setFilters({ batchId: '', sectionId: '', search: '', isActive: '' });
+      } else {
+        await loadData();
+      }
     } catch (err) {
       setError(err.errors?.join(' ') || err.message);
     } finally {
@@ -340,7 +374,7 @@ export default function DeptStudentsPage() {
         </form>
       </Modal>
 
-      <div className="card">
+      <div className="card" ref={tableRef}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
           <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Department Students</h2>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
@@ -389,6 +423,7 @@ export default function DeptStudentsPage() {
           <DataTable
             keyField="studentId"
             emptyMessage="No students registered in your department yet."
+            highlightedIds={highlightedIds}
             columns={[
               { key: 'studentNumber', header: 'Student ID' },
               {

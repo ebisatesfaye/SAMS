@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -18,6 +18,7 @@ export default function DeptAttendanceReportsPage() {
   const [summary, setSummary] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [sessionDetail, setSessionDetail] = useState(null);
+  const sessionDetailRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filters, setFilters] = useState({ semesterId: '', courseOfferingId: '', fromDate: '', toDate: '' });
@@ -50,6 +51,14 @@ export default function DeptAttendanceReportsPage() {
   useEffect(() => {
     loadMonitoring();
   }, [loadMonitoring]);
+
+  useEffect(() => {
+    if (!sessionDetail?.session?.attendanceSessionId) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      sessionDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [sessionDetail?.session?.attendanceSessionId]);
 
   function exportSummaryCsv() {
     if (!summary?.offerings?.length) return;
@@ -201,7 +210,7 @@ export default function DeptAttendanceReportsPage() {
       </div>
 
       {sessionDetail && (
-        <div className="card">
+        <div className="card" ref={sessionDetailRef}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
             <h2 style={{ margin: 0, fontSize: '1.06rem' }}>
               Session Detail: {sessionDetail.session.offeringCode} ({sessionDetail.session.sessionDate})
