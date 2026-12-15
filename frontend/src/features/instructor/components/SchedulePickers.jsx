@@ -104,6 +104,7 @@ export function DropdownSelectField({
   value,
   options,
   disabled = false,
+  error = '',
   alignRight = false,
   isOpen,
   onToggle,
@@ -114,7 +115,7 @@ export function DropdownSelectField({
 
   return (
     <div className="picker-field">
-      <FormField label={label} htmlFor={id} required>
+      <FormField label={label} htmlFor={id} error={error} required>
         <button
           id={id}
           type="button"
@@ -186,6 +187,7 @@ export function DayCalendarField({
   dayOfWeek,
   effectiveFrom,
   activeDaysSet,
+  error = '',
   isOpen,
   onToggle,
   onSelectDate,
@@ -210,7 +212,7 @@ export function DayCalendarField({
 
   return (
     <div className="picker-field">
-      <FormField label="Day of Week" htmlFor={id} required>
+      <FormField label="Day of Week" htmlFor={id} error={error} required>
         <button
           id={id}
           type="button"
@@ -318,6 +320,7 @@ export function ClockTimeField({
   id,
   label,
   value,
+  error = '',
   alignRight = false,
   isOpen,
   onToggle,
@@ -356,7 +359,7 @@ export function ClockTimeField({
 
   return (
     <div className="picker-field">
-      <FormField label={label} htmlFor={id} required>
+      <FormField label={label} htmlFor={id} error={error} required>
         <button
           id={id}
           type="button"

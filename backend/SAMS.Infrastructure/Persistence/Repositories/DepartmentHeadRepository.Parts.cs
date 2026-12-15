@@ -433,6 +433,7 @@ public sealed partial class DepartmentHeadRepository
             .Select(s => new AttendanceSessionSummaryDto
             {
                 AttendanceSessionId = s.AttendanceSessionId,
+                ScheduleId = s.ScheduleId,
                 CourseOfferingId = s.ClassSchedule.CourseOfferingId,
                 OfferingCode = s.ClassSchedule.CourseOffering.OfferingCode,
                 CourseCode = s.ClassSchedule.CourseOffering.Course.CourseCode,
@@ -462,6 +463,7 @@ public sealed partial class DepartmentHeadRepository
             .Select(s => new AttendanceSessionSummaryDto
             {
                 AttendanceSessionId = s.AttendanceSessionId,
+                ScheduleId = s.ScheduleId,
                 CourseOfferingId = s.ClassSchedule.CourseOfferingId,
                 OfferingCode = s.ClassSchedule.CourseOffering.OfferingCode,
                 CourseCode = s.ClassSchedule.CourseOffering.Course.CourseCode,

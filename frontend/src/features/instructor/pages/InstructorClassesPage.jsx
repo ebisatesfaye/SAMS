@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import ActionMenu from '../../../components/common/ActionMenu';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -13,7 +14,6 @@ import {
   DAYS,
   DropdownSelectField,
   getIsoWeekdayFromDate,
-  getNextDateForWeekday,
   parseTimeToMinutes,
 } from '../components/SchedulePickers';
 import {
@@ -40,7 +40,66 @@ function createInitialForm(offeringId = '') {
   };
 }
 
+function formatTime12hLabel(timeStr) {
+  const total = parseTimeToMinutes(timeStr);
+  if (total === null) return timeStr || '—';
+  const hh24 = Math.floor(total / 60);
+  const mm = String(total % 60).padStart(2, '0');
+  const period = hh24 >= 12 ? 'PM' : 'AM';
+  const hh12 = hh24 % 12 === 0 ? 12 : hh24 % 12;
+  return `${String(hh12).padStart(2, '0')}:${mm} ${period}`;
+}
+
+function validateScheduleForm(form, submitAttempted = false) {
+  const errors = {};
+  if (submitAttempted && !form.courseOfferingId) {
+    errors.courseOfferingId = 'Please select an assigned course offering.';
+  }
+
+  const dayNum = Number(form.dayOfWeek);
+  if (!dayNum || dayNum < 1 || dayNum > 7) {
+    errors.dayOfWeek = 'Select a valid day of the week.';
+  }
+
+  if (!form.effectiveFrom) {
+    errors.effectiveFrom = 'Effective From date is required.';
+  }
+
+  const startMins = parseTimeToMinutes(form.startTime);
+  const endMins = parseTimeToMinutes(form.endTime);
+  if (startMins === null) {
+    errors.startTime = 'Start time is required.';
+  }
+  if (endMins === null) {
+    errors.endTime = 'End time is required.';
+  } else if (startMins !== null && endMins <= startMins) {
+    errors.endTime = 'End time must be later than start time.';
+  }
+
+  if (form.effectiveFrom && form.effectiveTo && form.effectiveTo < form.effectiveFrom) {
+    errors.effectiveTo = 'Effective To date cannot be earlier than Effective From date.';
+  }
+
+  if (form.room && form.room.trim().length > 50) {
+    errors.room = 'Room name must not exceed 50 characters.';
+  }
+
+  return errors;
+}
+
+function mapBackendScheduleError(message, details = []) {
+  const combined = [message, ...details].filter(Boolean).join(' ').toLowerCase();
+  const mapped = {};
+  if (combined.includes('offering')) mapped.courseOfferingId = message;
+  if (combined.includes('day')) mapped.dayOfWeek = message;
+  if (combined.includes('end time') || combined.includes('endtime')) mapped.endTime = message;
+  if (combined.includes('effective') && combined.includes('to')) mapped.effectiveTo = message;
+  if (combined.includes('room conflict') || combined.includes('room must')) mapped.room = message;
+  return mapped;
+}
+
 export default function InstructorClassesPage() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialOffering = searchParams.get('offeringId') || '';
 
@@ -50,6 +109,7 @@ export default function InstructorClassesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [modalError, setModalError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [success, setSuccess] = useState('');
 
   const [viewMode, setViewMode] = useState('table');
@@ -59,6 +119,7 @@ export default function InstructorClassesPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [detailSchedule, setDetailSchedule] = useState(null);
   const [activePopover, setActivePopover] = useState(null);
   const [form, setForm] = useState(() => createInitialForm(initialOffering));
   const formRef = useRef(null);
@@ -107,6 +168,7 @@ export default function InstructorClassesPage() {
 
   function openCreateModal(presetDay = null) {
     setModalError('');
+    setFieldErrors({});
     setActivePopover(null);
     setEditingId(null);
     const defaultOfferingId =
@@ -114,7 +176,6 @@ export default function InstructorClassesPage() {
     const initial = createInitialForm(defaultOfferingId);
     if (presetDay) {
       initial.dayOfWeek = String(presetDay);
-      initial.effectiveFrom = getNextDateForWeekday(getLocalTodayDate(), Number(presetDay));
     }
     setForm(initial);
     setModalOpen(true);
@@ -122,7 +183,9 @@ export default function InstructorClassesPage() {
 
   function startEdit(row) {
     setModalError('');
+    setFieldErrors({});
     setActivePopover(null);
+    setDetailSchedule(null);
     setEditingId(row.scheduleId);
     setForm({
       courseOfferingId: String(row.courseOfferingId),
@@ -142,54 +205,95 @@ export default function InstructorClassesPage() {
     setModalOpen(false);
     setEditingId(null);
     setModalError('');
+    setFieldErrors({});
   }
 
-  function handleDayOfWeekChange(nextDayStr) {
-    const nextDayNum = Number(nextDayStr);
+  function updateFormField(patch) {
     setForm((prev) => {
-      if (editingId) {
-        return { ...prev, dayOfWeek: nextDayStr };
-      }
-      const currentEffectiveWeekday = getIsoWeekdayFromDate(prev.effectiveFrom);
-      const nextEffectiveFrom =
-        currentEffectiveWeekday === nextDayNum
-          ? prev.effectiveFrom
-          : getNextDateForWeekday(getLocalTodayDate(), nextDayNum);
-      return {
-        ...prev,
-        dayOfWeek: nextDayStr,
-        effectiveFrom: nextEffectiveFrom,
-      };
+      const next = { ...prev, ...patch };
+      const immediate = validateScheduleForm(next, false);
+      setFieldErrors(immediate);
+      return next;
     });
+    setModalError('');
   }
 
-  function handleEffectiveFromChange(nextDateStr) {
-    const weekday = getIsoWeekdayFromDate(nextDateStr);
-    setForm((prev) => ({
-      ...prev,
-      effectiveFrom: nextDateStr,
-      dayOfWeek: weekday ? String(weekday) : prev.dayOfWeek,
-    }));
-  }
+  const offeringDropdownOptions = useMemo(
+    () =>
+      courses.map((c) => ({
+        value: String(c.courseOfferingId),
+        label: `${c.courseCode} — ${c.courseTitle} (${c.sectionName})`,
+        subLabel: `${c.batchName} • ${c.offeringCode} • ${c.semesterName} • ${c.enrolledStudentCount} students`,
+      })),
+    [courses],
+  );
+
+  const selectedCourse = useMemo(
+    () => courses.find((c) => String(c.courseOfferingId) === String(form.courseOfferingId)) || null,
+    [courses, form.courseOfferingId],
+  );
+
+  // Live intelligent conflict detection across instructor offerings, same offering, and room
+  const conflictingSchedules = useMemo(() => {
+    const newStart = parseTimeToMinutes(form.startTime);
+    const newEnd = parseTimeToMinutes(form.endTime);
+    if (newStart === null || newEnd === null || newEnd <= newStart || !form.effectiveFrom) return [];
+
+    const targetDay = Number(form.dayOfWeek);
+    const newEffFrom = form.effectiveFrom;
+    const newEffTo = form.effectiveTo || '9999-12-31';
+    const normalizedRoom = form.room.trim().toLowerCase();
+
+    return allSchedules
+      .filter((sch) => {
+        if (!sch.isActive || sch.scheduleId === editingId || sch.dayOfWeek !== targetDay) {
+          return false;
+        }
+        const schStart = parseTimeToMinutes(sch.startTime.slice(0, 5));
+        const schEnd = parseTimeToMinutes(sch.endTime.slice(0, 5));
+        if (schStart === null || schEnd === null) return false;
+        // Strict inequality allows exact back-to-back consecutive classes (e.g., 10:30 end & 10:30 start)
+        const timeOverlaps = newStart < schEnd && newEnd > schStart;
+        if (!timeOverlaps) return false;
+
+        const schEffFrom = sch.effectiveFrom;
+        const schEffTo = sch.effectiveTo || '9999-12-31';
+        return newEffFrom <= schEffTo && schEffFrom <= newEffTo;
+      })
+      .map((sch) => {
+        const sameOffering = String(sch.courseOfferingId) === String(form.courseOfferingId);
+        const sameRoom = Boolean(
+          normalizedRoom && sch.room && sch.room.trim().toLowerCase() === normalizedRoom,
+        );
+        const reason = sameOffering
+          ? 'Same course offering'
+          : sameRoom
+            ? `Room conflict (${sch.room})`
+            : 'Instructor schedule overlap';
+        return { ...sch, conflictReason: reason };
+      });
+  }, [allSchedules, editingId, form.courseOfferingId, form.dayOfWeek, form.startTime, form.endTime, form.effectiveFrom, form.effectiveTo, form.room]);
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (saving) return;
+
     setActivePopover(null);
     setModalError('');
     setSuccess('');
 
-    if (!form.courseOfferingId) {
-      setModalError('Please select a course offering.');
+    const validationErrors = validateScheduleForm(form, true);
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      setModalError('Please correct the highlighted fields below.');
       return;
     }
 
-    if (form.endTime <= form.startTime) {
-      setModalError('End time must be later than start time.');
-      return;
-    }
-
-    if (form.effectiveTo && form.effectiveTo < form.effectiveFrom) {
-      setModalError('Effective To date cannot be earlier than Effective From date.');
+    if (conflictingSchedules.length > 0) {
+      const first = conflictingSchedules[0];
+      setModalError(
+        `${first.conflictReason}: ${first.courseCode} (${first.sectionName}) already meets on ${first.dayName} from ${formatTime12hLabel(first.startTime.slice(0, 5))} to ${formatTime12hLabel(first.endTime.slice(0, 5))}.`,
+      );
       return;
     }
 
@@ -219,9 +323,15 @@ export default function InstructorClassesPage() {
       }
       setModalOpen(false);
       setEditingId(null);
+      setFieldErrors({});
       await loadData();
     } catch (err) {
-      setModalError(err.message || 'Unable to save class schedule.');
+      const msg = err.message || 'Unable to save class schedule.';
+      setModalError(msg);
+      const serverFieldMap = mapBackendScheduleError(msg, err.errors);
+      if (Object.keys(serverFieldMap).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...serverFieldMap }));
+      }
     } finally {
       setSaving(false);
     }
@@ -261,78 +371,6 @@ export default function InstructorClassesPage() {
     });
     return set;
   }, [allSchedules]);
-
-  const courseGroups = useMemo(() => {
-    const map = new Map();
-    courses.forEach((c) => {
-      const key = `${c.courseId}-${c.semesterId}`;
-      if (!map.has(key)) {
-        map.set(key, {
-          key,
-          courseId: c.courseId,
-          semesterId: c.semesterId,
-          courseCode: c.courseCode,
-          courseTitle: c.courseTitle,
-          semesterName: c.semesterName,
-          firstOfferingId: String(c.courseOfferingId),
-          sectionCount: 1,
-        });
-      } else {
-        map.get(key).sectionCount += 1;
-      }
-    });
-    return Array.from(map.values());
-  }, [courses]);
-
-  const selectedCourse = useMemo(
-    () => courses.find((c) => String(c.courseOfferingId) === String(form.courseOfferingId)) || null,
-    [courses, form.courseOfferingId],
-  );
-
-  const selectedGroupKey = selectedCourse ? `${selectedCourse.courseId}-${selectedCourse.semesterId}` : '';
-
-  const sectionOptions = useMemo(() => {
-    if (!selectedCourse) return courses;
-    return courses.filter(
-      (c) => c.courseId === selectedCourse.courseId && c.semesterId === selectedCourse.semesterId,
-    );
-  }, [courses, selectedCourse]);
-
-  const courseDropdownOptions = useMemo(
-    () =>
-      courseGroups.map((g) => ({
-        value: g.key,
-        label: `${g.courseCode} — ${g.courseTitle}`,
-        subLabel: `${g.semesterName} • ${g.sectionCount} ${g.sectionCount === 1 ? 'section' : 'sections'}`,
-      })),
-    [courseGroups],
-  );
-
-  const sectionDropdownOptions = useMemo(
-    () =>
-      sectionOptions.map((c) => ({
-        value: String(c.courseOfferingId),
-        label: `${c.batchName} / ${c.sectionName}`,
-        subLabel: `${c.courseCode} • ${c.offeringCode} • ${c.enrolledStudentCount} students`,
-      })),
-    [sectionOptions],
-  );
-
-  const conflictingSchedules = useMemo(() => {
-    const newStart = parseTimeToMinutes(form.startTime);
-    const newEnd = parseTimeToMinutes(form.endTime);
-    if (newStart === null || newEnd === null || newEnd <= newStart) return [];
-    const targetDay = Number(form.dayOfWeek);
-    return allSchedules.filter((sch) => {
-      if (!sch.isActive || sch.scheduleId === editingId || sch.dayOfWeek !== targetDay) {
-        return false;
-      }
-      const schStart = parseTimeToMinutes(sch.startTime.slice(0, 5));
-      const schEnd = parseTimeToMinutes(sch.endTime.slice(0, 5));
-      if (schStart === null || schEnd === null) return false;
-      return newStart < schEnd && newEnd > schStart;
-    });
-  }, [allSchedules, editingId, form.dayOfWeek, form.startTime, form.endTime]);
 
   const selectedDayLabel = DAYS.find((d) => String(d.value) === String(form.dayOfWeek))?.label || '';
   const effectiveWeekdayMismatch = useMemo(() => {
@@ -396,134 +434,160 @@ export default function InstructorClassesPage() {
           </div>
         )}
 
-        <form ref={formRef} onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
             <DropdownSelectField
               id="schedule-offering"
               label="Course Offering"
-              placeholder="Select Course Offering"
-              value={selectedGroupKey}
-              options={courseDropdownOptions}
-              disabled={Boolean(editingId)}
+              placeholder="Select Assigned Course Offering"
+              value={form.courseOfferingId}
+              options={offeringDropdownOptions}
+              disabled={Boolean(editingId) || saving}
+              error={fieldErrors.courseOfferingId}
               isOpen={activePopover === 'offering'}
               onToggle={() => setActivePopover((prev) => (prev === 'offering' ? null : 'offering'))}
               onClose={() => setActivePopover(null)}
-              onSelect={(groupKey) => {
-                const group = courseGroups.find((g) => g.key === groupKey);
-                setForm((prev) => ({
-                  ...prev,
-                  courseOfferingId: group ? group.firstOfferingId : '',
-                }));
-              }}
+              onSelect={(offeringId) => updateFormField({ courseOfferingId: offeringId })}
             />
 
-            <DropdownSelectField
-              id="schedule-section"
-              label="Section"
-              placeholder="Select Section"
-              value={form.courseOfferingId}
-              options={sectionDropdownOptions}
-              disabled={Boolean(editingId) || sectionOptions.length === 0}
-              alignRight
-              isOpen={activePopover === 'section'}
-              onToggle={() => setActivePopover((prev) => (prev === 'section' ? null : 'section'))}
-              onClose={() => setActivePopover(null)}
-              onSelect={(offeringId) => setForm((prev) => ({ ...prev, courseOfferingId: offeringId }))}
-            />
+            <FormField label="Section (Auto-populated)" htmlFor="schedule-section">
+              <input
+                id="schedule-section"
+                type="text"
+                className="field-input"
+                readOnly
+                disabled
+                value={
+                  selectedCourse
+                    ? `${selectedCourse.batchName} / ${selectedCourse.sectionName}`
+                    : 'Auto-populated from Course Offering'
+                }
+                style={{ backgroundColor: '#f8fafc', color: 'var(--text-primary)', fontWeight: 600 }}
+              />
+            </FormField>
 
             <DayCalendarField
               id="schedule-day"
               dayOfWeek={form.dayOfWeek}
               effectiveFrom={form.effectiveFrom}
               activeDaysSet={activeDaysSet}
+              error={fieldErrors.dayOfWeek}
               isOpen={activePopover === 'day'}
               onToggle={() => setActivePopover((prev) => (prev === 'day' ? null : 'day'))}
               onClose={() => setActivePopover(null)}
-              onSelectWeekday={handleDayOfWeekChange}
-              onSelectDate={(dateStr, isoWeekday) => {
-                setForm((prev) => ({
-                  ...prev,
-                  effectiveFrom: dateStr,
-                  dayOfWeek: String(isoWeekday),
-                }));
-              }}
+              onSelectWeekday={(nextDayStr) => updateFormField({ dayOfWeek: nextDayStr })}
+              onSelectDate={(dateStr, isoWeekday) =>
+                updateFormField({ effectiveFrom: dateStr, dayOfWeek: String(isoWeekday) })
+              }
             />
 
-            <FormField label="Effective From" htmlFor="schedule-from" required>
-              <input
-                id="schedule-from"
-                type="date"
-                className="field-input"
-                value={form.effectiveFrom}
-                onChange={(e) => handleEffectiveFromChange(e.target.value)}
-                required
-              />
-            </FormField>
+            <FormField
+              id="schedule-from"
+              label="Effective From"
+              type="date"
+              value={form.effectiveFrom}
+              onChange={(e) => updateFormField({ effectiveFrom: e.target.value })}
+              error={fieldErrors.effectiveFrom}
+              disabled={saving}
+              required
+            />
 
             <ClockTimeField
               id="schedule-start"
               label="Start Time"
               value={form.startTime}
+              error={fieldErrors.startTime}
               isOpen={activePopover === 'startTime'}
               onToggle={() => setActivePopover((prev) => (prev === 'startTime' ? null : 'startTime'))}
               onClose={() => setActivePopover(null)}
-              onChange={(nextTime) => setForm((prev) => ({ ...prev, startTime: nextTime }))}
+              onChange={(nextTime) => updateFormField({ startTime: nextTime })}
             />
 
             <ClockTimeField
               id="schedule-end"
               label="End Time"
               value={form.endTime}
+              error={fieldErrors.endTime}
               alignRight
               isOpen={activePopover === 'endTime'}
               onToggle={() => setActivePopover((prev) => (prev === 'endTime' ? null : 'endTime'))}
               onClose={() => setActivePopover(null)}
               referenceStartTime={form.startTime}
-              onChange={(nextTime) => setForm((prev) => ({ ...prev, endTime: nextTime }))}
+              onChange={(nextTime) => updateFormField({ endTime: nextTime })}
             />
 
-            <FormField label="Room (Optional)" htmlFor="schedule-room">
-              <input
-                id="schedule-room"
-                type="text"
-                className="field-input"
-                placeholder="e.g. Room 204"
-                maxLength={50}
-                value={form.room}
-                onChange={(e) => setForm((prev) => ({ ...prev, room: e.target.value }))}
-              />
-            </FormField>
+            <FormField
+              id="schedule-room"
+              label="Room (Optional)"
+              placeholder="e.g. Room 204"
+              value={form.room}
+              onChange={(e) => updateFormField({ room: e.target.value })}
+              error={fieldErrors.room}
+              disabled={saving}
+            />
 
-            <FormField label="Effective To (Optional)" htmlFor="schedule-to">
-              <input
-                id="schedule-to"
-                type="date"
-                className="field-input"
-                value={form.effectiveTo}
-                onChange={(e) => setForm((prev) => ({ ...prev, effectiveTo: e.target.value }))}
-              />
-            </FormField>
+            <FormField
+              id="schedule-to"
+              label="Effective To (Optional)"
+              type="date"
+              value={form.effectiveTo}
+              onChange={(e) => updateFormField({ effectiveTo: e.target.value })}
+              error={fieldErrors.effectiveTo}
+              disabled={saving}
+            />
           </div>
 
           {selectedCourse && (
-            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-              {selectedCourse.courseCode}: {selectedCourse.courseTitle} • {selectedCourse.batchName} / {selectedCourse.sectionName} • {selectedCourse.enrolledStudentCount} enrolled student(s)
-            </p>
+            <div
+              style={{
+                padding: '0.75rem 0.9rem',
+                borderRadius: 'var(--radius-sm)',
+                background: '#f8fafc',
+                border: '1px solid var(--border-color)',
+                fontSize: '0.84rem',
+              }}
+            >
+              <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                Schedule Summary
+              </div>
+              <div style={{ color: 'var(--text-secondary)', display: 'flex', flexWrap: 'wrap', gap: '0.35rem 1.15rem' }}>
+                <span>
+                  <strong>Course:</strong> {selectedCourse.courseCode} — {selectedCourse.courseTitle}
+                </span>
+                <span>
+                  <strong>Section:</strong> {selectedCourse.batchName} / {selectedCourse.sectionName} ({selectedCourse.offeringCode})
+                </span>
+                <span>
+                  <strong>When:</strong> {selectedDayLabel}, {formatTime12hLabel(form.startTime)} – {formatTime12hLabel(form.endTime)}
+                </span>
+                <span>
+                  <strong>Room:</strong> {form.room.trim() || 'Not specified'}
+                </span>
+                <span>
+                  <strong>Effective:</strong> {form.effectiveFrom || '—'} → {form.effectiveTo || 'Open'}
+                </span>
+              </div>
+            </div>
           )}
 
           {effectiveWeekdayMismatch && (
-            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--warning)', fontWeight: 600 }}>
-              Note: {form.effectiveFrom} is not a {selectedDayLabel}. Verify the Effective From date or Day of Week.
+            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+              Note: {form.effectiveFrom} does not fall on a {selectedDayLabel}. Upcoming occurrences will begin on the first {selectedDayLabel} on or after {form.effectiveFrom}.
             </p>
           )}
 
           {conflictingSchedules.length > 0 && (
-            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--warning)', fontWeight: 600 }}>
-              Time overlap on {selectedDayLabel} with:{' '}
-              {conflictingSchedules
-                .map((s) => `${s.courseCode} (${s.startTime.slice(0, 5)}–${s.endTime.slice(0, 5)})`)
-                .join(', ')}
-            </p>
+            <div className="alert-banner alert-warning" role="status" style={{ fontSize: '0.84rem' }}>
+              <div>
+                <strong>Schedule Conflict Detected:</strong>{' '}
+                {conflictingSchedules
+                  .map(
+                    (s) =>
+                      `${s.conflictReason} — ${s.courseCode} (${s.sectionName}, ${formatTime12hLabel(s.startTime.slice(0, 5))}–${formatTime12hLabel(s.endTime.slice(0, 5))}${s.room ? `, ${s.room}` : ''})`,
+                  )
+                  .join(' | ')}
+              </div>
+            </div>
           )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border-color)' }}>
@@ -535,6 +599,54 @@ export default function InstructorClassesPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(detailSchedule)}
+        title="Class Schedule Details"
+        onClose={() => setDetailSchedule(null)}
+        maxWidth="560px"
+      >
+        {detailSchedule && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.75rem', fontSize: '0.9rem' }}>
+              <div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Course</div>
+                <strong>{detailSchedule.courseCode} — {detailSchedule.courseTitle}</strong>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Offering &amp; Section</div>
+                <strong>{detailSchedule.batchName ? `${detailSchedule.batchName} / ` : ''}{detailSchedule.sectionName} ({detailSchedule.offeringCode})</strong>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Day &amp; Time</div>
+                <strong>{detailSchedule.dayName}, {formatTime12hLabel(detailSchedule.startTime.slice(0, 5))} – {formatTime12hLabel(detailSchedule.endTime.slice(0, 5))}</strong>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Room</div>
+                <strong>{detailSchedule.room || 'Not assigned'}</strong>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Effective Dates</div>
+                <strong>{detailSchedule.effectiveFrom} → {detailSchedule.effectiveTo || 'Open'}</strong>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Recorded Sessions / Status</div>
+                <strong>{detailSchedule.sessionCount} session(s) • {detailSchedule.isActive ? 'Active' : 'Inactive'}</strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-color)' }}>
+              <Button variant="secondary" onClick={() => setDetailSchedule(null)}>Close</Button>
+              <Button variant="secondary" onClick={() => startEdit(detailSchedule)}>Edit Schedule</Button>
+              {detailSchedule.isActive && (
+                <Link to={`/instructor/attendance?scheduleId=${detailSchedule.scheduleId}`}>
+                  <Button>Take Attendance</Button>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
 
       <div className="card">
@@ -635,6 +747,13 @@ export default function InstructorClassesPage() {
                           <Button
                             variant="secondary"
                             style={{ fontSize: '0.72rem', padding: '0.22rem 0.5rem' }}
+                            onClick={() => setDetailSchedule(slot)}
+                          >
+                            Details
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            style={{ fontSize: '0.72rem', padding: '0.22rem 0.5rem' }}
                             onClick={() => startEdit(slot)}
                           >
                             Edit
@@ -669,11 +788,10 @@ export default function InstructorClassesPage() {
                   </div>
                 ),
               },
-              { key: 'dayName', header: 'Day' },
               {
-                key: 'time',
-                header: 'Time',
-                render: (row) => `${row.startTime.slice(0, 5)} – ${row.endTime.slice(0, 5)}`,
+                key: 'dayTime',
+                header: 'Day & Time',
+                render: (row) => `${row.dayName}, ${row.startTime.slice(0, 5)} – ${row.endTime.slice(0, 5)}`,
               },
               {
                 key: 'room',
@@ -709,17 +827,34 @@ export default function InstructorClassesPage() {
                 key: 'actions',
                 header: 'Actions',
                 render: (row) => (
-                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                    <Button variant="secondary" onClick={() => startEdit(row)}>Edit</Button>
-                    <Button variant="secondary" onClick={() => toggleStatus(row)}>
-                      {row.isActive ? 'Deactivate' : 'Activate'}
-                    </Button>
-                    {row.isActive && (
-                      <Link to={`/instructor/attendance?scheduleId=${row.scheduleId}`}>
-                        <Button>Take Attendance</Button>
-                      </Link>
-                    )}
-                  </div>
+                  <ActionMenu
+                    items={[
+                      row.isActive
+                        ? {
+                            key: 'attend',
+                            label: 'Take Attendance',
+                            tone: 'primary',
+                            onClick: () => navigate(`/instructor/attendance?scheduleId=${row.scheduleId}`),
+                          }
+                        : null,
+                      {
+                        key: 'details',
+                        label: 'View Details',
+                        onClick: () => setDetailSchedule(row),
+                      },
+                      {
+                        key: 'edit',
+                        label: 'Edit',
+                        onClick: () => startEdit(row),
+                      },
+                      {
+                        key: 'toggle',
+                        label: row.isActive ? 'Deactivate' : 'Activate',
+                        tone: row.isActive ? 'danger' : 'default',
+                        onClick: () => toggleStatus(row),
+                      },
+                    ]}
+                  />
                 ),
               },
             ]}

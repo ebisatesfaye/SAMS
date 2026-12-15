@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import ActionMenu from '../../../components/common/ActionMenu';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -223,9 +224,15 @@ export default function InstructorStudentsPage() {
                 key: 'actions',
                 header: 'Actions',
                 render: (row) => (
-                  <Button variant="secondary" onClick={() => openStudentHistory(row.enrollmentId)}>
-                    History
-                  </Button>
+                  <ActionMenu
+                    items={[
+                      {
+                        key: 'history',
+                        label: 'History',
+                        onClick: () => openStudentHistory(row.enrollmentId),
+                      },
+                    ]}
+                  />
                 ),
               },
             ]}

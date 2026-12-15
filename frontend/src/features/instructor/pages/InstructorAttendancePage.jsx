@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import ActionMenu from '../../../components/common/ActionMenu';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -53,6 +54,7 @@ export default function InstructorAttendancePage() {
 
   const [filters, setFilters] = useState({
     courseOfferingId: queryOfferingId,
+    sectionName: '',
     fromDate: '',
     toDate: '',
     status: queryStatus,
@@ -62,8 +64,12 @@ export default function InstructorAttendancePage() {
   const [rosterStatusFilter, setRosterStatusFilter] = useState('All');
   const [completionEndTime, setCompletionEndTime] = useState('');
   const [existingConflictSessionId, setExistingConflictSessionId] = useState(null);
+  const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
+  const [allowScheduleSwitch, setAllowScheduleSwitch] = useState(!queryScheduleId);
 
   const [correctionTarget, setCorrectionTarget] = useState(null);
+  const [correctionError, setCorrectionError] = useState('');
+  const [correctionReasonError, setCorrectionReasonError] = useState('');
   const [correctionForm, setCorrectionForm] = useState({
     newStatus: 'Late',
     changeReason: '',
@@ -96,11 +102,13 @@ export default function InstructorAttendancePage() {
     setDraftRecords(map);
   }, []);
 
+  const [allUnfilteredSessions, setAllUnfilteredSessions] = useState([]);
+
   const loadBase = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [c, sch, sess] = await Promise.all([
+      const [c, sch, sess, allSess] = await Promise.all([
         getMyCourses({ isActive: true }),
         getSchedules({ isActive: true }),
         getAttendanceSessions({
@@ -109,15 +117,17 @@ export default function InstructorAttendancePage() {
           toDate: filters.toDate || undefined,
           status: filters.status || undefined,
         }),
+        getAttendanceSessions({}),
       ]);
       setCourses(c);
       setSchedules(sch);
       setSessions(sess);
+      setAllUnfilteredSessions(allSess);
 
       setStartForm((prev) => {
         if (prev.scheduleId) {
           const matchedSch = sch.find((s) => String(s.scheduleId) === String(prev.scheduleId));
-          if (matchedSch && !prev.courseOfferingId) {
+          if (matchedSch && String(prev.courseOfferingId) !== String(matchedSch.courseOfferingId)) {
             return { ...prev, courseOfferingId: String(matchedSch.courseOfferingId) };
           }
           return prev;
@@ -135,7 +145,7 @@ export default function InstructorAttendancePage() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters.courseOfferingId, filters.fromDate, filters.toDate, filters.status]);
 
   useEffect(() => {
     loadBase();
@@ -159,6 +169,32 @@ export default function InstructorAttendancePage() {
     () => schedules.find((s) => String(s.scheduleId) === String(startForm.scheduleId)) || null,
     [schedules, startForm.scheduleId],
   );
+
+  const selectedCourseInfo = useMemo(
+    () => courses.find((c) => String(c.courseOfferingId) === String(startForm.courseOfferingId)) || null,
+    [courses, startForm.courseOfferingId],
+  );
+
+  const preExistingSession = useMemo(() => {
+    if (!startForm.scheduleId || !startForm.sessionDate) return null;
+    return (
+      allUnfilteredSessions.find(
+        (s) =>
+          String(s.scheduleId) === String(startForm.scheduleId) &&
+          s.sessionDate === startForm.sessionDate,
+      ) || null
+    );
+  }, [allUnfilteredSessions, startForm.scheduleId, startForm.sessionDate]);
+
+  const availableSections = useMemo(() => {
+    const names = Array.from(new Set(courses.map((c) => c.sectionName).filter(Boolean)));
+    return names.sort();
+  }, [courses]);
+
+  const filteredHistorySessions = useMemo(() => {
+    if (!filters.sectionName) return sessions;
+    return sessions.filter((s) => s.sectionName === filters.sectionName);
+  }, [sessions, filters.sectionName]);
 
   const weekdayMismatchWarning = useMemo(() => {
     if (!selectedSchedule || !startForm.sessionDate) return '';
@@ -214,6 +250,19 @@ export default function InstructorAttendancePage() {
   function openStartModal() {
     setModalError('');
     setExistingConflictSessionId(null);
+    setAllowScheduleSwitch(true);
+    const defaultOffering = startForm.courseOfferingId || (courses[0] ? String(courses[0].courseOfferingId) : '');
+    const defaultSchedule =
+      startForm.scheduleId ||
+      (schedules.find((s) => String(s.courseOfferingId) === String(defaultOffering))
+        ? String(schedules.find((s) => String(s.courseOfferingId) === String(defaultOffering)).scheduleId)
+        : '');
+    setStartForm((prev) => ({
+      ...prev,
+      courseOfferingId: prev.courseOfferingId || defaultOffering,
+      scheduleId: prev.scheduleId || defaultSchedule,
+      sessionDate: prev.sessionDate || getLocalTodayDate(),
+    }));
     setStartModalOpen(true);
   }
 
@@ -236,6 +285,14 @@ export default function InstructorAttendancePage() {
       return;
     }
 
+    if (preExistingSession) {
+      setExistingConflictSessionId(preExistingSession.attendanceSessionId);
+      setModalError(
+        `An attendance session (${preExistingSession.sessionStatus}) already exists for this schedule on ${startForm.sessionDate}. Duplicate sessions are not allowed.`,
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const created = await createAttendanceSession({
@@ -251,9 +308,9 @@ export default function InstructorAttendancePage() {
       const msg = err.message || 'Unable to create attendance session.';
       setModalError(msg);
       if (selectedSchedule) {
-        const match = sessions.find(
+        const match = allUnfilteredSessions.find(
           (s) =>
-            s.courseOfferingId === selectedSchedule.courseOfferingId &&
+            String(s.scheduleId) === String(selectedSchedule.scheduleId) &&
             s.sessionDate === startForm.sessionDate,
         );
         if (match) {
@@ -316,6 +373,7 @@ export default function InstructorAttendancePage() {
         endTime: completeSession && completionEndTime ? `${completionEndTime}:00` : null,
         records: recordsPayload,
       });
+      setCompleteConfirmOpen(false);
       hydrateSession(updated);
       setSuccess(completeSession ? 'Attendance saved and session completed.' : 'Attendance progress saved.');
       await loadBase();
@@ -328,6 +386,8 @@ export default function InstructorAttendancePage() {
 
   function beginCorrection(record) {
     const nextDefault = record.attendanceStatus === 'Present' ? 'Absent' : 'Present';
+    setCorrectionError('');
+    setCorrectionReasonError('');
     setCorrectionTarget(record);
     setCorrectionForm({
       newStatus: nextDefault,
@@ -336,14 +396,25 @@ export default function InstructorAttendancePage() {
     });
   }
 
+  function closeCorrectionModal() {
+    if (submitting) return;
+    setCorrectionTarget(null);
+    setCorrectionError('');
+    setCorrectionReasonError('');
+  }
+
   async function submitCorrection(e) {
     e.preventDefault();
-    if (!correctionTarget || !activeSession) return;
+    if (!correctionTarget || !activeSession || submitting) return;
     setError('');
+    setCorrectionError('');
+    setCorrectionReasonError('');
     setSuccess('');
 
-    if (correctionForm.changeReason.trim().length < 3) {
-      setError('Please enter a clear reason (at least 3 characters) for this correction.');
+    const reason = correctionForm.changeReason.trim();
+    if (reason.length < 3) {
+      setCorrectionReasonError('Please enter a clear reason (at least 3 characters) for this correction.');
+      setCorrectionError('Correction reason is required.');
       return;
     }
 
@@ -351,7 +422,7 @@ export default function InstructorAttendancePage() {
     try {
       await correctAttendanceRecord(correctionTarget.attendanceRecordId, {
         newStatus: correctionForm.newStatus,
-        changeReason: correctionForm.changeReason.trim(),
+        changeReason: reason,
         remarks: correctionForm.remarks.trim(),
       });
       const sessionId = activeSession.session.attendanceSessionId;
@@ -360,7 +431,7 @@ export default function InstructorAttendancePage() {
       setSuccess(`Updated ${correctionTarget.studentName}'s attendance to ${correctionForm.newStatus} with audit log.`);
       await loadBase();
     } catch (err) {
-      setError(err.message || 'Unable to correct attendance record.');
+      setCorrectionError(err.message || 'Unable to correct attendance record.');
     } finally {
       setSubmitting(false);
     }
@@ -404,82 +475,148 @@ export default function InstructorAttendancePage() {
 
       <Modal
         open={startModalOpen}
-        title="Start New Attendance Session"
+        title={queryScheduleId && !allowScheduleSwitch ? 'Quick Start Attendance Session' : 'Start New Attendance Session'}
         onClose={closeStartModal}
       >
-        {modalError && (
-          <div className="alert-banner alert-error" role="alert" style={{ marginBottom: '1rem' }}>
-            <span>{modalError}</span>
+        {(modalError || preExistingSession) && (
+          <div
+            className={`alert-banner ${modalError ? 'alert-error' : 'alert-warning'}`}
+            role="alert"
+            style={{ marginBottom: '1rem' }}
+          >
+            <span>
+              {modalError ||
+                `An attendance session (${preExistingSession.sessionStatus}) already exists for ${selectedSchedule?.courseCode || preExistingSession.courseCode} (${selectedSchedule?.sectionName || preExistingSession.sectionName}) on ${startForm.sessionDate}. Duplicate sessions are prevented.`}
+            </span>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              {existingConflictSessionId && (
+              {(existingConflictSessionId || preExistingSession) && (
                 <Button
                   type="button"
                   variant="secondary"
                   style={{ fontSize: '0.8rem', padding: '0.3rem 0.65rem' }}
-                  onClick={() => openExistingSession(existingConflictSessionId)}
+                  onClick={() =>
+                    openExistingSession(existingConflictSessionId || preExistingSession.attendanceSessionId)
+                  }
                 >
                   Open Existing Session
                 </Button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setModalError('');
-                  setExistingConflictSessionId(null);
-                }}
-                aria-label="Dismiss notification"
-                style={{ background: 'transparent', border: 'none', color: 'inherit', fontWeight: 700, cursor: 'pointer' }}
-              >
-                ×
-              </button>
+              {modalError && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalError('');
+                    setExistingConflictSessionId(null);
+                  }}
+                  aria-label="Dismiss notification"
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  ×
+                </button>
+              )}
             </div>
           </div>
         )}
 
         <form onSubmit={handleStartSession} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {selectedSchedule && !allowScheduleSwitch ? (
+            <div
+              style={{
+                padding: '0.85rem 1rem',
+                borderRadius: 'var(--radius-sm)',
+                background: '#f8fafc',
+                border: '1px solid var(--border-color)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: '0.88rem' }}>
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  {selectedSchedule.courseCode} — {selectedSchedule.courseTitle}
+                </strong>
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  <strong>Section:</strong> {selectedCourseInfo?.batchName ? `${selectedCourseInfo.batchName} / ` : ''}{selectedSchedule.sectionName} ({selectedSchedule.offeringCode})
+                </span>
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  <strong>Schedule:</strong> {selectedSchedule.dayName}, {selectedSchedule.startTime.slice(0, 5)}–{selectedSchedule.endTime.slice(0, 5)}
+                  {selectedSchedule.room ? ` • Room: ${selectedSchedule.room}` : ''}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                style={{ fontSize: '0.78rem', padding: '0.3rem 0.6rem' }}
+                onClick={() => setAllowScheduleSwitch(true)}
+              >
+                Change Schedule
+              </Button>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
+              <FormField label="Assigned Course Offering" htmlFor="att-offering" required>
+                <select
+                  id="att-offering"
+                  className="field-input"
+                  value={startForm.courseOfferingId}
+                  onChange={(e) => {
+                    const nextOfferingId = e.target.value;
+                    const firstSchedule = schedules.find((s) => String(s.courseOfferingId) === nextOfferingId);
+                    setStartForm((prev) => ({
+                      ...prev,
+                      courseOfferingId: nextOfferingId,
+                      scheduleId: firstSchedule ? String(firstSchedule.scheduleId) : '',
+                    }));
+                  }}
+                  required
+                >
+                  <option value="">Select Course Offering</option>
+                  {courses.map((c) => (
+                    <option key={c.courseOfferingId} value={c.courseOfferingId}>
+                      {c.courseCode} — {c.sectionName} ({c.offeringCode})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="Section (Auto-populated)" htmlFor="att-section">
+                <input
+                  id="att-section"
+                  type="text"
+                  className="field-input"
+                  readOnly
+                  disabled
+                  value={
+                    selectedCourseInfo
+                      ? `${selectedCourseInfo.batchName} / ${selectedCourseInfo.sectionName}`
+                      : 'Select Course Offering'
+                  }
+                  style={{ backgroundColor: '#f8fafc', fontWeight: 600 }}
+                />
+              </FormField>
+
+              <FormField label="Class Schedule" htmlFor="att-schedule" required>
+                <select
+                  id="att-schedule"
+                  className="field-input"
+                  value={startForm.scheduleId}
+                  onChange={(e) => setStartForm((prev) => ({ ...prev, scheduleId: e.target.value }))}
+                  required
+                >
+                  <option value="">Select Schedule</option>
+                  {schedulesForSelectedCourse.map((s) => (
+                    <option key={s.scheduleId} value={s.scheduleId}>
+                      {s.dayName} ({s.startTime.slice(0, 5)}–{s.endTime.slice(0, 5)}) {s.room ? `• ${s.room}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </div>
+          )}
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
-            <FormField label="Assigned Course Offering" htmlFor="att-offering" required>
-              <select
-                id="att-offering"
-                className="field-input"
-                value={startForm.courseOfferingId}
-                onChange={(e) => {
-                  const nextOfferingId = e.target.value;
-                  const firstSchedule = schedules.find((s) => String(s.courseOfferingId) === nextOfferingId);
-                  setStartForm((prev) => ({
-                    ...prev,
-                    courseOfferingId: nextOfferingId,
-                    scheduleId: firstSchedule ? String(firstSchedule.scheduleId) : '',
-                  }));
-                }}
-                required
-              >
-                <option value="">Select Course Offering</option>
-                {courses.map((c) => (
-                  <option key={c.courseOfferingId} value={c.courseOfferingId}>
-                    {c.courseCode} — {c.sectionName} ({c.offeringCode})
-                  </option>
-                ))}
-              </select>
-            </FormField>
-
-            <FormField label="Class Schedule" htmlFor="att-schedule" required>
-              <select
-                id="att-schedule"
-                className="field-input"
-                value={startForm.scheduleId}
-                onChange={(e) => setStartForm((prev) => ({ ...prev, scheduleId: e.target.value }))}
-                required
-              >
-                <option value="">Select Schedule</option>
-                {schedulesForSelectedCourse.map((s) => (
-                  <option key={s.scheduleId} value={s.scheduleId}>
-                    {s.dayName} ({s.startTime.slice(0, 5)}–{s.endTime.slice(0, 5)}) {s.room ? `• ${s.room}` : ''}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-
             <FormField label="Session Date" htmlFor="att-date" required>
               <input
                 id="att-date"
@@ -517,7 +654,7 @@ export default function InstructorAttendancePage() {
             <Button type="button" variant="secondary" onClick={closeStartModal} disabled={submitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting || !startForm.scheduleId}>
+            <Button type="submit" disabled={submitting || !startForm.scheduleId || Boolean(preExistingSession)}>
               {submitting ? 'Opening...' : 'Start Attendance Session'}
             </Button>
           </div>
@@ -583,12 +720,46 @@ export default function InstructorAttendancePage() {
                 <Button type="button" variant="secondary" onClick={() => handleSaveSession(false)} disabled={submitting}>
                   Save Progress
                 </Button>
-                <Button type="button" onClick={() => handleSaveSession(true)} disabled={submitting}>
-                  Save &amp; Complete Session
+                <Button type="button" onClick={() => setCompleteConfirmOpen(true)} disabled={submitting}>
+                  Complete Attendance
                 </Button>
               </div>
             </div>
           )}
+
+          <Modal
+            open={completeConfirmOpen}
+            title="Confirm Complete Attendance"
+            onClose={() => {
+              if (!submitting) setCompleteConfirmOpen(false);
+            }}
+            maxWidth="480px"
+          >
+            {activeSession && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)' }}>
+                  Complete attendance for <strong>{activeSession.session.courseCode}</strong> ({activeSession.session.sectionName}) on{' '}
+                  <strong>{activeSession.session.sessionDate}</strong>?
+                </p>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span className="badge" style={statusBadgeStyle('Present')}>Present: {liveCounts.present}</span>
+                  <span className="badge" style={statusBadgeStyle('Absent')}>Absent: {liveCounts.absent}</span>
+                  <span className="badge" style={statusBadgeStyle('Late')}>Late: {liveCounts.late}</span>
+                </div>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                  Completed sessions are locked against bulk editing. Any later changes must go through the audited <strong>View &amp; Correct</strong> workflow with a required reason.
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border-color)' }}>
+                  <Button type="button" variant="secondary" disabled={submitting} onClick={() => setCompleteConfirmOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="button" disabled={submitting} onClick={() => handleSaveSession(true)}>
+                    {submitting ? 'Completing...' : 'Confirm & Complete'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Modal>
 
           <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
             <input
@@ -721,81 +892,111 @@ export default function InstructorAttendancePage() {
             </table>
           </div>
 
-          {correctionTarget && (
-            <form
-              onSubmit={submitCorrection}
-              style={{
-                background: '#f8fafc',
-                border: '1px solid var(--border-color)',
-                borderRadius: 'var(--radius-sm)',
-                padding: '1rem',
-              }}
-            >
-              <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>
-                Correct Attendance — {correctionTarget.studentName} ({correctionTarget.studentNumber})
-              </h3>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                Current recorded status: <strong>{correctionTarget.attendanceStatus}</strong>. Corrections update the existing record and append an audit entry in AttendanceChanges.
-              </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.75rem' }}>
-                <FormField label="New Status" htmlFor="corr-status" required>
-                  <select
-                    id="corr-status"
-                    className="field-input"
-                    value={correctionForm.newStatus}
-                    onChange={(e) => setCorrectionForm((prev) => ({ ...prev, newStatus: e.target.value }))}
-                    required
-                  >
-                    {STATUS_OPTIONS.filter((st) => st !== correctionTarget.attendanceStatus).map((st) => (
-                      <option key={st} value={st}>{st}</option>
-                    ))}
-                  </select>
-                </FormField>
+          <Modal
+            open={Boolean(correctionTarget)}
+            title={
+              correctionTarget
+                ? `Correct Attendance — ${correctionTarget.studentName}`
+                : 'Correct Attendance'
+            }
+            onClose={closeCorrectionModal}
+            maxWidth="560px"
+          >
+            {correctionTarget && (
+              <form onSubmit={submitCorrection} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                {correctionError && (
+                  <AlertBanner type="error" message={correctionError} onClose={() => setCorrectionError('')} />
+                )}
 
-                <FormField label="Correction Reason" htmlFor="corr-reason" required>
-                  <input
-                    id="corr-reason"
-                    type="text"
-                    className="field-input"
-                    minLength={3}
-                    maxLength={250}
-                    placeholder="Reason for correction..."
-                    value={correctionForm.changeReason}
-                    onChange={(e) => setCorrectionForm((prev) => ({ ...prev, changeReason: e.target.value }))}
-                    required
-                  />
-                </FormField>
+                <div
+                  style={{
+                    padding: '0.75rem 0.9rem',
+                    borderRadius: 'var(--radius-sm)',
+                    background: '#f8fafc',
+                    border: '1px solid var(--border-color)',
+                    fontSize: '0.86rem',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <div>
+                    <strong>{correctionTarget.studentName}</strong> ({correctionTarget.studentNumber})
+                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.15rem' }}>
+                      Corrections update the existing record and append an audit entry in AttendanceChanges.
+                    </div>
+                  </div>
+                  <span className="badge" style={statusBadgeStyle(correctionTarget.attendanceStatus)}>
+                    Current: {correctionTarget.attendanceStatus}
+                  </span>
+                </div>
 
-                <FormField label="Remarks (Optional)" htmlFor="corr-remarks">
-                  <input
-                    id="corr-remarks"
-                    type="text"
-                    className="field-input"
-                    maxLength={250}
-                    value={correctionForm.remarks}
-                    onChange={(e) => setCorrectionForm((prev) => ({ ...prev, remarks: e.target.value }))}
-                  />
-                </FormField>
-              </div>
-              <div style={{ display: 'flex', gap: '0.55rem', marginTop: '0.85rem' }}>
-                <Button type="submit" disabled={submitting}>
-                  {submitting ? 'Updating...' : 'Save Correction'}
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => setCorrectionTarget(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          )}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
+                  <FormField label="New Status" htmlFor="corr-status" required>
+                    <select
+                      id="corr-status"
+                      className="field-input"
+                      disabled={submitting}
+                      value={correctionForm.newStatus}
+                      onChange={(e) => setCorrectionForm((prev) => ({ ...prev, newStatus: e.target.value }))}
+                      required
+                    >
+                      {STATUS_OPTIONS.filter((st) => st !== correctionTarget.attendanceStatus).map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                  </FormField>
+
+                  <FormField label="Remarks (Optional)" htmlFor="corr-remarks">
+                    <input
+                      id="corr-remarks"
+                      type="text"
+                      className="field-input"
+                      disabled={submitting}
+                      maxLength={250}
+                      placeholder="Optional note..."
+                      value={correctionForm.remarks}
+                      onChange={(e) => setCorrectionForm((prev) => ({ ...prev, remarks: e.target.value }))}
+                    />
+                  </FormField>
+                </div>
+
+                <FormField
+                  id="corr-reason"
+                  label="Correction Reason"
+                  value={correctionForm.changeReason}
+                  disabled={submitting}
+                  error={correctionReasonError}
+                  placeholder="Required reason for attendance correction..."
+                  onChange={(e) => {
+                    setCorrectionForm((prev) => ({ ...prev, changeReason: e.target.value }));
+                    if (correctionReasonError) setCorrectionReasonError('');
+                  }}
+                  required
+                />
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border-color)' }}>
+                  <Button type="button" variant="secondary" disabled={submitting} onClick={closeCorrectionModal}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={submitting}>
+                    {submitting ? 'Updating...' : 'Save Correction'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </Modal>
         </div>
       )}
 
       <div className="card">
         <h2 style={{ margin: '0 0 0.9rem', fontSize: '1.05rem' }}>Attendance History</h2>
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1rem', alignItems: 'center' }}>
           <select
             className="field-input"
-            style={{ maxWidth: '260px' }}
+            style={{ maxWidth: '250px' }}
             value={filters.courseOfferingId}
             onChange={(e) => setFilters((prev) => ({ ...prev, courseOfferingId: e.target.value }))}
             aria-label="Filter history by course offering"
@@ -808,10 +1009,23 @@ export default function InstructorAttendancePage() {
             ))}
           </select>
 
+          <select
+            className="field-input"
+            style={{ maxWidth: '170px' }}
+            value={filters.sectionName}
+            onChange={(e) => setFilters((prev) => ({ ...prev, sectionName: e.target.value }))}
+            aria-label="Filter history by section"
+          >
+            <option value="">All Sections</option>
+            {availableSections.map((sec) => (
+              <option key={sec} value={sec}>{sec}</option>
+            ))}
+          </select>
+
           <input
             type="date"
             className="field-input"
-            style={{ maxWidth: '170px' }}
+            style={{ maxWidth: '165px' }}
             value={filters.fromDate}
             onChange={(e) => setFilters((prev) => ({ ...prev, fromDate: e.target.value }))}
             aria-label="From date"
@@ -820,7 +1034,7 @@ export default function InstructorAttendancePage() {
           <input
             type="date"
             className="field-input"
-            style={{ maxWidth: '170px' }}
+            style={{ maxWidth: '165px' }}
             value={filters.toDate}
             onChange={(e) => setFilters((prev) => ({ ...prev, toDate: e.target.value }))}
             aria-label="To date"
@@ -828,7 +1042,7 @@ export default function InstructorAttendancePage() {
 
           <select
             className="field-input"
-            style={{ maxWidth: '165px' }}
+            style={{ maxWidth: '155px' }}
             value={filters.status}
             onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
             aria-label="Filter history by session status"
@@ -837,6 +1051,18 @@ export default function InstructorAttendancePage() {
             <option value="Open">Open</option>
             <option value="Completed">Completed</option>
           </select>
+
+          {(filters.courseOfferingId || filters.sectionName || filters.fromDate || filters.toDate || filters.status) && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() =>
+                setFilters({ courseOfferingId: '', sectionName: '', fromDate: '', toDate: '', status: '' })
+              }
+            >
+              Reset Filters
+            </Button>
+          )}
         </div>
 
         {loading ? (
@@ -881,13 +1107,19 @@ export default function InstructorAttendancePage() {
                 key: 'actions',
                 header: 'Actions',
                 render: (row) => (
-                  <Button variant="secondary" onClick={() => openExistingSession(row.attendanceSessionId)}>
-                    {row.sessionStatus === 'Open' ? 'Resume Marking' : 'View & Correct'}
-                  </Button>
+                  <ActionMenu
+                    items={[
+                      {
+                        key: 'open',
+                        label: row.sessionStatus === 'Open' ? 'Resume Marking' : 'View & Correct',
+                        onClick: () => openExistingSession(row.attendanceSessionId),
+                      },
+                    ]}
+                  />
                 ),
               },
             ]}
-            rows={sessions}
+            rows={filteredHistorySessions}
           />
         )}
       </div>

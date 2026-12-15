@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import ActionMenu from '../../../components/common/ActionMenu';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -23,6 +24,7 @@ function enrollmentBadgeStyle(status) {
 }
 
 export default function InstructorCoursesPage() {
+  const navigate = useNavigate();
   const [courses, setCourses] = useState([]);
   const [allSemesters, setAllSemesters] = useState([]);
   const [selectedDetail, setSelectedDetail] = useState(null);
@@ -323,16 +325,28 @@ export default function InstructorCoursesPage() {
                 key: 'actions',
                 header: 'Actions',
                 render: (row) => (
-                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                    <Button variant="secondary" onClick={() => openDetail(row.courseOfferingId)}>
-                      View Roster
-                    </Button>
-                    {row.isActive && (
-                      <Link to={`/instructor/attendance?offeringId=${row.courseOfferingId}`}>
-                        <Button>Attendance</Button>
-                      </Link>
-                    )}
-                  </div>
+                  <ActionMenu
+                    items={[
+                      {
+                        key: 'roster',
+                        label: 'View Roster',
+                        onClick: () => openDetail(row.courseOfferingId),
+                      },
+                      {
+                        key: 'schedules',
+                        label: 'Manage Schedules',
+                        onClick: () => navigate(`/instructor/classes?offeringId=${row.courseOfferingId}`),
+                      },
+                      row.isActive
+                        ? {
+                            key: 'attendance',
+                            label: 'Take Attendance',
+                            tone: 'primary',
+                            onClick: () => navigate(`/instructor/attendance?offeringId=${row.courseOfferingId}`),
+                          }
+                        : null,
+                    ]}
+                  />
                 ),
               },
             ]}

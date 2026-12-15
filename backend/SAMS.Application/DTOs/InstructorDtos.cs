@@ -33,6 +33,7 @@ public sealed class InstructorClassScheduleDto
     public string OfferingCode { get; init; } = string.Empty;
     public string CourseCode { get; init; } = string.Empty;
     public string CourseTitle { get; init; } = string.Empty;
+    public string BatchName { get; init; } = string.Empty;
     public string SectionName { get; init; } = string.Empty;
     public byte DayOfWeek { get; init; }
     public string DayName { get; init; } = string.Empty;

@@ -270,6 +270,7 @@ public sealed class DepartmentAttendanceSummaryDto
 public sealed class AttendanceSessionSummaryDto
 {
     public int AttendanceSessionId { get; init; }
+    public int ScheduleId { get; init; }
     public int CourseOfferingId { get; init; }
     public string OfferingCode { get; init; } = string.Empty;
     public string CourseCode { get; init; } = string.Empty;
