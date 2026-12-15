@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ActionMenu from '../../../components/common/ActionMenu';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -227,37 +228,38 @@ export default function DeptInstructorsPage() {
                 key: 'actions',
                 header: 'Actions',
                 render: (r) => (
-                  <div style={{ display: 'flex', gap: '0.45rem' }}>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setError('');
-                        setEditId(r.instructorId);
-                        setForm({
-                          firstName: r.firstName,
-                          middleName: r.middleName ?? '',
-                          lastName: r.lastName,
-                          email: r.email,
-                          phoneNumber: r.phoneNumber ?? '',
-                          employeeNumber: r.employeeNumber,
-                          hireDate: r.hireDate ?? '',
-                          initialPassword: '',
-                        });
-                        setShowForm(true);
-                      }}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={async () => {
-                        await toggleInstructorActive(r.instructorId, !r.isActive);
-                        await loadData();
-                      }}
-                    >
-                      {r.isActive ? 'Deactivate' : 'Activate'}
-                    </Button>
-                  </div>
+                  <ActionMenu
+                    items={[
+                      {
+                        key: 'edit',
+                        label: 'Edit',
+                        onClick: () => {
+                          setError('');
+                          setEditId(r.instructorId);
+                          setForm({
+                            firstName: r.firstName,
+                            middleName: r.middleName ?? '',
+                            lastName: r.lastName,
+                            email: r.email,
+                            phoneNumber: r.phoneNumber ?? '',
+                            employeeNumber: r.employeeNumber,
+                            hireDate: r.hireDate ?? '',
+                            initialPassword: '',
+                          });
+                          setShowForm(true);
+                        },
+                      },
+                      {
+                        key: 'toggle',
+                        label: r.isActive ? 'Deactivate' : 'Activate',
+                        tone: r.isActive ? 'danger' : 'default',
+                        onClick: async () => {
+                          await toggleInstructorActive(r.instructorId, !r.isActive);
+                          await loadData();
+                        },
+                      },
+                    ]}
+                  />
                 ),
               },
             ]}

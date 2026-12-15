@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ActionMenu from '../../../components/common/ActionMenu';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -288,22 +289,29 @@ export default function DeptAcademicPage() {
                       key: 'actions',
                       header: 'Actions',
                       render: (r) => (
-                        <div style={{ display: 'flex', gap: '0.45rem' }}>
-                          <Button
-                            variant="secondary"
-                            onClick={() => {
-                              setError('');
-                              setEditBatchId(r.batchId);
-                              setBatchForm({ academicYearId: String(r.academicYearId), batchName: r.batchName });
-                              setModalOpen(true);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button variant="secondary" onClick={async () => { await toggleBatchActive(r.batchId, !r.isActive); await loadAll(); }}>
-                            {r.isActive ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        </div>
+                        <ActionMenu
+                          items={[
+                            {
+                              key: 'edit',
+                              label: 'Edit',
+                              onClick: () => {
+                                setError('');
+                                setEditBatchId(r.batchId);
+                                setBatchForm({ academicYearId: String(r.academicYearId), batchName: r.batchName });
+                                setModalOpen(true);
+                              },
+                            },
+                            {
+                              key: 'toggle',
+                              label: r.isActive ? 'Deactivate' : 'Activate',
+                              tone: r.isActive ? 'danger' : 'default',
+                              onClick: async () => {
+                                await toggleBatchActive(r.batchId, !r.isActive);
+                                await loadAll();
+                              },
+                            },
+                          ]}
+                        />
                       ),
                     },
                   ]}
@@ -384,22 +392,29 @@ export default function DeptAcademicPage() {
                       key: 'actions',
                       header: 'Actions',
                       render: (r) => (
-                        <div style={{ display: 'flex', gap: '0.45rem' }}>
-                          <Button
-                            variant="secondary"
-                            onClick={() => {
-                              setError('');
-                              setEditSectionId(r.sectionId);
-                              setSectionForm({ batchId: String(r.batchId), sectionName: r.sectionName });
-                              setModalOpen(true);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button variant="secondary" onClick={async () => { await toggleSectionActive(r.sectionId, !r.isActive); await loadAll(); }}>
-                            {r.isActive ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        </div>
+                        <ActionMenu
+                          items={[
+                            {
+                              key: 'edit',
+                              label: 'Edit',
+                              onClick: () => {
+                                setError('');
+                                setEditSectionId(r.sectionId);
+                                setSectionForm({ batchId: String(r.batchId), sectionName: r.sectionName });
+                                setModalOpen(true);
+                              },
+                            },
+                            {
+                              key: 'toggle',
+                              label: r.isActive ? 'Deactivate' : 'Activate',
+                              tone: r.isActive ? 'danger' : 'default',
+                              onClick: async () => {
+                                await toggleSectionActive(r.sectionId, !r.isActive);
+                                await loadAll();
+                              },
+                            },
+                          ]}
+                        />
                       ),
                     },
                   ]}
@@ -496,22 +511,34 @@ export default function DeptAcademicPage() {
                       key: 'actions',
                       header: 'Actions',
                       render: (r) => (
-                        <div style={{ display: 'flex', gap: '0.45rem' }}>
-                          <Button
-                            variant="secondary"
-                            onClick={() => {
-                              setError('');
-                              setEditSemesterId(r.semesterId);
-                              setSemesterForm({ academicYearId: String(r.academicYearId), semesterName: r.semesterName, startDate: r.startDate, endDate: r.endDate });
-                              setModalOpen(true);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button variant="secondary" onClick={async () => { await toggleSemesterActive(r.semesterId, !r.isActive); await loadAll(); }}>
-                            {r.isActive ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        </div>
+                        <ActionMenu
+                          items={[
+                            {
+                              key: 'edit',
+                              label: 'Edit',
+                              onClick: () => {
+                                setError('');
+                                setEditSemesterId(r.semesterId);
+                                setSemesterForm({
+                                  academicYearId: String(r.academicYearId),
+                                  semesterName: r.semesterName,
+                                  startDate: r.startDate,
+                                  endDate: r.endDate,
+                                });
+                                setModalOpen(true);
+                              },
+                            },
+                            {
+                              key: 'toggle',
+                              label: r.isActive ? 'Deactivate' : 'Activate',
+                              tone: r.isActive ? 'danger' : 'default',
+                              onClick: async () => {
+                                await toggleSemesterActive(r.semesterId, !r.isActive);
+                                await loadAll();
+                              },
+                            },
+                          ]}
+                        />
                       ),
                     },
                   ]}

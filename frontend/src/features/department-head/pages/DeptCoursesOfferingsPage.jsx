@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import ActionMenu from '../../../components/common/ActionMenu';
 import AlertBanner from '../../../components/common/AlertBanner';
 import Button from '../../../components/common/Button';
 import DataTable from '../../../components/common/DataTable';
@@ -308,22 +309,29 @@ export default function DeptCoursesOfferingsPage() {
                   key: 'actions',
                   header: 'Actions',
                   render: (r) => (
-                    <div style={{ display: 'flex', gap: '0.45rem' }}>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setError('');
-                          setEditCourseId(r.courseId);
-                          setCourseForm({ courseCode: r.courseCode, courseTitle: r.courseTitle, creditHours: String(r.creditHours) });
-                          setModalOpen(true);
-                        }}
-                      >
-                        Edit
-                      </Button>
-                      <Button variant="secondary" onClick={async () => { await toggleCourseActive(r.courseId, !r.isActive); await loadAll(); }}>
-                        {r.isActive ? 'Deactivate' : 'Activate'}
-                      </Button>
-                    </div>
+                    <ActionMenu
+                      items={[
+                        {
+                          key: 'edit',
+                          label: 'Edit',
+                          onClick: () => {
+                            setError('');
+                            setEditCourseId(r.courseId);
+                            setCourseForm({ courseCode: r.courseCode, courseTitle: r.courseTitle, creditHours: String(r.creditHours) });
+                            setModalOpen(true);
+                          },
+                        },
+                        {
+                          key: 'toggle',
+                          label: r.isActive ? 'Deactivate' : 'Activate',
+                          tone: r.isActive ? 'danger' : 'default',
+                          onClick: async () => {
+                            await toggleCourseActive(r.courseId, !r.isActive);
+                            await loadAll();
+                          },
+                        },
+                      ]}
+                    />
                   ),
                 },
               ]}
@@ -406,26 +414,40 @@ export default function DeptCoursesOfferingsPage() {
                   key: 'actions',
                   header: 'Actions',
                   render: (r) => (
-                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'nowrap', alignItems: 'center' }}>
-                      <Button variant="primary" className="btn-sm" onClick={() => openOfferingDetails(r)}>
-                        Assign & Enroll
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        className="btn-sm"
-                        onClick={() => {
-                          setError('');
-                          setEditOfferingId(r.courseOfferingId);
-                          setOfferingForm({ courseId: String(r.courseId), semesterId: String(r.semesterId), sectionId: String(r.sectionId), offeringCode: r.offeringCode });
-                          setModalOpen(true);
-                        }}
-                      >
-                        Edit
-                      </Button>
-                      <Button variant="secondary" className="btn-sm" onClick={async () => { await toggleCourseOfferingActive(r.courseOfferingId, !r.isActive); await loadAll(); }}>
-                        {r.isActive ? 'Deactivate' : 'Activate'}
-                      </Button>
-                    </div>
+                    <ActionMenu
+                      items={[
+                        {
+                          key: 'assign',
+                          label: 'Assign & Enroll',
+                          tone: 'primary',
+                          onClick: () => openOfferingDetails(r),
+                        },
+                        {
+                          key: 'edit',
+                          label: 'Edit',
+                          onClick: () => {
+                            setError('');
+                            setEditOfferingId(r.courseOfferingId);
+                            setOfferingForm({
+                              courseId: String(r.courseId),
+                              semesterId: String(r.semesterId),
+                              sectionId: String(r.sectionId),
+                              offeringCode: r.offeringCode,
+                            });
+                            setModalOpen(true);
+                          },
+                        },
+                        {
+                          key: 'toggle',
+                          label: r.isActive ? 'Deactivate' : 'Activate',
+                          tone: r.isActive ? 'danger' : 'default',
+                          onClick: async () => {
+                            await toggleCourseOfferingActive(r.courseOfferingId, !r.isActive);
+                            await loadAll();
+                          },
+                        },
+                      ]}
+                    />
                   ),
                 },
               ]}
