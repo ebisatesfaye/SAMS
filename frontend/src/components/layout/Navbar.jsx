@@ -1,6 +1,6 @@
 import { NavIcon } from '../common/NavIcons';
 
-export default function Navbar({ onToggleSidebar }) {
+export default function Navbar({ isSidebarOpen, isSidebarCollapsed, onToggleSidebar }) {
   const formattedDate = new Date().toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -15,6 +15,8 @@ export default function Navbar({ onToggleSidebar }) {
           className="menu-toggle"
           onClick={onToggleSidebar}
           aria-label="Toggle navigation menu"
+          aria-expanded={isSidebarOpen || !isSidebarCollapsed}
+          title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           <NavIcon name="menu" size={18} />
         </button>

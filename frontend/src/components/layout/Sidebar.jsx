@@ -32,7 +32,7 @@ const INSTRUCTOR_ITEMS = [
   { to: '/profile', label: 'Settings & Profile', icon: 'settings' },
 ];
 
-export default function Sidebar({ isOpen, onClose }) {
+export default function Sidebar({ isOpen, isCollapsed, onClose }) {
   const { user, logout } = useAuth();
   const userRoles = user?.roles ?? [];
   const fullName = user?.firstName ? `${user.firstName} ${user.lastName}` : user?.email || 'User';
@@ -48,7 +48,10 @@ export default function Sidebar({ isOpen, onClose }) {
   }
 
   return (
-    <aside className={`app-sidebar ${isOpen ? 'open' : ''}`} aria-label="Main navigation">
+    <aside
+      className={`app-sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}
+      aria-label="Main navigation"
+    >
       <div className="sidebar-top">
         <div className="sidebar-brand">
           <img src="/sams-crest.svg" alt="Haramaya University Crest" />
@@ -59,7 +62,12 @@ export default function Sidebar({ isOpen, onClose }) {
           </div>
         </div>
 
-        <Link to="/profile" onClick={onClose} className="sidebar-user-card">
+        <Link
+          to="/profile"
+          onClick={onClose}
+          className="sidebar-user-card"
+          title={isCollapsed ? fullName : undefined}
+        >
           <div className="sidebar-avatar">{initials}</div>
           <div className="sidebar-user-meta">
             <strong>{fullName}</strong>
@@ -73,6 +81,7 @@ export default function Sidebar({ isOpen, onClose }) {
               key={item.to}
               to={item.to}
               onClick={onClose}
+              title={isCollapsed ? item.label : undefined}
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <NavIcon name={item.icon} size={17} />
@@ -83,7 +92,12 @@ export default function Sidebar({ isOpen, onClose }) {
       </div>
 
       <div className="sidebar-bottom">
-        <button type="button" className="sidebar-link" onClick={logout}>
+        <button
+          type="button"
+          className="sidebar-link"
+          onClick={logout}
+          title={isCollapsed ? 'Logout' : undefined}
+        >
           <NavIcon name="logout" size={17} />
           <span>Logout</span>
         </button>
