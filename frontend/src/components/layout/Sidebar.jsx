@@ -49,6 +49,7 @@ export default function Sidebar({ isOpen, isCollapsed, onClose }) {
 
   return (
     <aside
+      id="sams-sidebar"
       className={`app-sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}
       aria-label="Main navigation"
     >

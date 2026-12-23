@@ -1,11 +1,13 @@
 import { NavIcon } from '../common/NavIcons';
 
-export default function Navbar({ isSidebarOpen, isSidebarCollapsed, onToggleSidebar }) {
+export default function Navbar({ isExpanded, onToggleSidebar }) {
   const formattedDate = new Date().toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
+
+  const label = isExpanded ? 'Collapse navigation menu' : 'Expand navigation menu';
 
   return (
     <header className="app-topbar">
@@ -14,9 +16,10 @@ export default function Navbar({ isSidebarOpen, isSidebarCollapsed, onToggleSide
           type="button"
           className="menu-toggle"
           onClick={onToggleSidebar}
-          aria-label="Toggle navigation menu"
-          aria-expanded={isSidebarOpen || !isSidebarCollapsed}
-          title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={label}
+          aria-expanded={isExpanded}
+          aria-controls="sams-sidebar"
+          title={label}
         >
           <NavIcon name="menu" size={18} />
         </button>

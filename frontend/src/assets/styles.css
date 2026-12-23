@@ -69,7 +69,7 @@ a {
   overflow-x: hidden;
   z-index: 35;
   box-shadow: 4px 0 20px rgba(11, 38, 73, 0.14);
-  transition: width 0.22s ease;
+  transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .app-sidebar.collapsed {
@@ -135,6 +135,8 @@ a {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .sidebar-brand-text .brand-uni {
@@ -225,6 +227,12 @@ a {
   text-align: left;
   cursor: pointer;
   font-family: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sidebar-link svg {
+  flex-shrink: 0;
 }
 
 .sidebar-link:hover {
@@ -271,9 +279,9 @@ a {
 }
 
 .menu-toggle {
-  width: 36px;
-  height: 36px;
-  background: #f1f5f9;
+  width: 38px;
+  height: 38px;
+  background-color: var(--bg-page);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   border-radius: var(--radius-sm);
@@ -283,12 +291,24 @@ a {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
 }
 
 .menu-toggle:hover {
-  background: #e2e8f0;
+  background-color: #e6edf7;
   border-color: #cbd5e1;
+  color: var(--nav-bg-top);
+}
+
+.menu-toggle:focus-visible {
+  outline: none;
+  border-color: var(--nav-active);
+  box-shadow: 0 0 0 3px rgba(24, 119, 242, 0.22);
+}
+
+.menu-toggle:active {
+  transform: scale(0.95);
+  background-color: #dce6f5;
 }
 
 .topbar-right {
@@ -951,7 +971,8 @@ a {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.45);
+    background: rgba(16, 36, 62, 0.45);
+    backdrop-filter: blur(2px);
     z-index: 30;
   }
 
@@ -963,7 +984,7 @@ a {
     left: 0;
     bottom: 0;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .app-sidebar.collapsed .sidebar-brand {

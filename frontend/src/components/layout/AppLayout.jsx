@@ -9,13 +9,18 @@ import Sidebar from './Sidebar';
 const MOBILE_BREAKPOINT = 860;
 
 export default function AppLayout() {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= MOBILE_BREAKPOINT : false
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { notification, clearNotification } = useNotification();
 
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth > MOBILE_BREAKPOINT) {
+      const mobile = window.innerWidth <= MOBILE_BREAKPOINT;
+      setIsMobile(mobile);
+      if (!mobile) {
         setSidebarOpen(false);
       }
     };
@@ -23,13 +28,28 @@ export default function AppLayout() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  useEffect(() => {
+    if (!sidebarOpen) {
+      return undefined;
+    }
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen]);
+
   const handleToggleSidebar = () => {
-    if (window.innerWidth <= MOBILE_BREAKPOINT) {
+    if (isMobile) {
       setSidebarOpen((prev) => !prev);
     } else {
       setSidebarCollapsed((prev) => !prev);
     }
   };
+
+  const isSidebarExpanded = isMobile ? sidebarOpen : !sidebarCollapsed;
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
@@ -47,8 +67,7 @@ export default function AppLayout() {
       />
       <div className="app-workspace">
         <Navbar
-          isSidebarOpen={sidebarOpen}
-          isSidebarCollapsed={sidebarCollapsed}
+          isExpanded={isSidebarExpanded}
           onToggleSidebar={handleToggleSidebar}
         />
         <main className="app-main">
