@@ -317,6 +317,117 @@ public static class DbSeeder
         return true;
     }
 
+    /// <summary>
+    /// Development-only helper that idempotently creates a user with the specified role
+    /// (and an Instructor profile when the role is Instructor), using an existing department.
+    /// </summary>
+    public static async Task<bool> SeedDevelopmentUserIfConfiguredAsync(
+        SAMSDbContext dbContext,
+        IPasswordHasher passwordHasher,
+        string roleName,
+        string? email,
+        string? password,
+        string defaultFirstName,
+        string defaultLastName,
+        string? firstName = null,
+        string? lastName = null,
+        string? departmentCode = null,
+        string? employeeNumber = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            return false;
+        }
+
+        await SeedRolesAsync(dbContext, cancellationToken);
+
+        var role = await dbContext.Roles
+            .FirstOrDefaultAsync(r => r.RoleName == roleName, cancellationToken)
+            ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
+
+        var department = !string.IsNullOrWhiteSpace(departmentCode)
+            ? await dbContext.Departments
+                .OrderBy(d => d.DepartmentId)
+                .FirstOrDefaultAsync(d => d.DepartmentCode == departmentCode.Trim(), cancellationToken)
+            : null;
+
+        department ??= await dbContext.Departments
+            .OrderBy(d => d.DepartmentId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (department is null)
+        {
+            throw new InvalidOperationException("Cannot seed department-scoped user because no departments exist.");
+        }
+
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var now = DateTime.UtcNow;
+
+        var user = await dbContext.Users
+            .Include(u => u.UserRoles)
+            .Include(u => u.Instructor)
+            .FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
+
+        var created = false;
+        if (user is null)
+        {
+            user = new User
+            {
+                FirstName = string.IsNullOrWhiteSpace(firstName) ? defaultFirstName : firstName.Trim(),
+                LastName = string.IsNullOrWhiteSpace(lastName) ? defaultLastName : lastName.Trim(),
+                Email = normalizedEmail,
+                PasswordHash = passwordHasher.HashPassword(password),
+                DepartmentId = department.DepartmentId,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = null,
+                UserRoles =
+                [
+                    new UserRole
+                    {
+                        RoleId = role.RoleId,
+                        AssignedAt = now
+                    }
+                ]
+            };
+
+            await dbContext.Users.AddAsync(user, cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            created = true;
+        }
+        else if (!user.UserRoles.Any(ur => ur.RoleId == role.RoleId))
+        {
+            dbContext.UserRoles.Add(new UserRole
+            {
+                UserId = user.UserId,
+                RoleId = role.RoleId,
+                AssignedAt = now
+            });
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        if (string.Equals(roleName, SystemRole.Instructor, StringComparison.OrdinalIgnoreCase) &&
+            user.Instructor is null)
+        {
+            var empNo = string.IsNullOrWhiteSpace(employeeNumber)
+                ? $"DEV-INST-{user.UserId:D3}"
+                : employeeNumber.Trim();
+
+            dbContext.Instructors.Add(new Instructor
+            {
+                UserId = user.UserId,
+                EmployeeNumber = empNo,
+                DepartmentId = user.DepartmentId ?? department.DepartmentId,
+                HireDate = DateOnly.FromDateTime(now),
+                IsActive = true
+            });
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return created;
+    }
+
     private static async Task<SeedData> LoadSeedDataAsync(CancellationToken cancellationToken)
     {
         var assembly = typeof(DbSeeder).Assembly;

@@ -39,6 +39,45 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue("SeedData:Enab
                     logger.LogInformation("Development System Administrator created.");
                 }
             }
+
+            var passwordHasherForUsers = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+
+            var deptHeadSeeded = await DbSeeder.SeedDevelopmentUserIfConfiguredAsync(
+                dbContext,
+                passwordHasherForUsers,
+                SAMS.Core.Enums.SystemRole.DepartmentHead,
+                app.Configuration["SeedUsers:DepartmentHead:Email"],
+                app.Configuration["SeedUsers:DepartmentHead:Password"],
+                "Department",
+                "Head",
+                app.Configuration["SeedUsers:DepartmentHead:FirstName"],
+                app.Configuration["SeedUsers:DepartmentHead:LastName"],
+                app.Configuration["SeedUsers:DepartmentHead:DepartmentCode"],
+                cancellationToken: app.Lifetime.ApplicationStopping);
+
+            if (deptHeadSeeded)
+            {
+                logger.LogInformation("Development Department Head created.");
+            }
+
+            var instructorSeeded = await DbSeeder.SeedDevelopmentUserIfConfiguredAsync(
+                dbContext,
+                passwordHasherForUsers,
+                SAMS.Core.Enums.SystemRole.Instructor,
+                app.Configuration["SeedUsers:Instructor:Email"],
+                app.Configuration["SeedUsers:Instructor:Password"],
+                "Development",
+                "Instructor",
+                app.Configuration["SeedUsers:Instructor:FirstName"],
+                app.Configuration["SeedUsers:Instructor:LastName"],
+                app.Configuration["SeedUsers:Instructor:DepartmentCode"],
+                app.Configuration["SeedUsers:Instructor:EmployeeNumber"],
+                cancellationToken: app.Lifetime.ApplicationStopping);
+
+            if (instructorSeeded)
+            {
+                logger.LogInformation("Development Instructor created.");
+            }
         }
         else
         {
